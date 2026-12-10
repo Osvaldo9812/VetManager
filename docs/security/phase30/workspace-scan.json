@@ -1,0 +1,6 @@
+{
+  "checkedAt": "2026-11-06T19:36:52.436002+00:00",
+  "files": 340,
+  "findings": [],
+  "limitations": "Heuristic production source scan only. No Git history, environment, deployment, binaries or proof that secrets are absent."
+}

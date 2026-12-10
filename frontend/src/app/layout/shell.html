@@ -1,0 +1,77 @@
+<a class="skip-link" href="#main-content" (click)="$event.preventDefault(); mainContent.focus()">Saltar al contenido</a>
+<mat-sidenav-container class="shell" [autosize]="true">
+  <mat-sidenav id="primary-sidebar" class="sidebar" [class.compact]="compact()"
+      [mode]="mobile() ? 'over' : 'side'" [opened]="!mobile() || mobileOpened()"
+      (closedStart)="mobileOpened.set(false)">
+    <div class="sidebar-heading">
+      <a class="brand" routerLink="/inicio" aria-label="VetManager, inicio" (click)="mobileOpened.set(false)">
+        <span class="brand-symbol"><svg aria-hidden="true"><use href="icons.svg#brand" /></svg></span>
+        @if (!compact()) { <span>VetManager</span> }
+      </a>
+      @if (mobile()) {
+        <button mat-icon-button type="button" aria-label="Cerrar navegación" (click)="mobileOpened.set(false)">
+          <svg aria-hidden="true"><use href="icons.svg#close" /></svg>
+        </button>
+      }
+    </div>
+    <nav aria-label="Navegación principal">
+      @for (group of groups(); track group.label) {
+        <div class="nav-group" [attr.aria-label]="group.label" role="group">
+          @if (!compact()) { <p class="group-label">{{ group.label }}</p> }
+          @for (item of group.items; track item.path) {
+            <a class="nav-link" [routerLink]="['/', item.path]" routerLinkActive="current"
+                ariaCurrentWhenActive="page" [attr.aria-label]="item.label"
+                [matTooltip]="item.label" [matTooltipDisabled]="!compact()" matTooltipPosition="right"
+                (click)="mobileOpened.set(false)">
+              <svg aria-hidden="true"><use [attr.href]="'icons.svg#' + item.icon" /></svg>
+              @if (!compact()) { <span>{{ item.label }}</span> }
+            </a>
+          }
+        </div>
+      }
+    </nav>
+  </mat-sidenav>
+  <mat-sidenav-content>
+    <mat-toolbar class="topbar" role="banner">
+      @if (mobile()) {
+        <button mat-icon-button type="button" aria-label="Abrir navegación" aria-controls="primary-sidebar"
+            [attr.aria-expanded]="mobileOpened()" (click)="mobileOpened.set(true)">
+          <svg aria-hidden="true"><use href="icons.svg#menu" /></svg>
+        </button>
+      } @else if (!tablet()) {
+        <button mat-icon-button type="button" aria-controls="primary-sidebar" [attr.aria-expanded]="!compact()"
+            [attr.aria-label]="compact() ? 'Expandir navegación' : 'Contraer navegación'"
+            (click)="desktopCollapsed.update(collapsed => !collapsed)">
+          <svg aria-hidden="true"><use href="icons.svg#rail" /></svg>
+        </button>
+      }
+      <label class="workspace-name">Sucursal <select aria-label="Sucursal de operación" [ngModel]="branchSelection.id()" (ngModelChange)="changeBranch($event)">@for(branch of branches();track branch.id){<option [value]="branch.id">{{branch.name}}</option>}</select></label>
+      @if(branchError()){<span role="alert">No se pudieron cargar las sucursales.</span>}
+      <div class="topbar-actions">
+        @if(user()?.permissions?.includes('NOTIFICATIONS_READ')){<button mat-icon-button type="button" class="notifications"
+            [attr.aria-label]="'Notificaciones sin leer: ' + (notificationCount() ?? 'no disponible')"
+            aria-haspopup="dialog" (click)="openNotifications()">
+          <svg aria-hidden="true"><use href="icons.svg#bell" /></svg>
+          <span class="notification-count" aria-hidden="true">{{ notificationCount() ?? '—' }}</span>
+        </button>}
+        <button mat-button type="button" class="profile" aria-label="Menú de perfil" [matMenuTriggerFor]="profileMenu">
+          <span class="avatar" aria-hidden="true"><svg><use href="icons.svg#user" /></svg></span>
+          <span class="profile-label">{{ user()?.name || 'Mi cuenta' }}</span>
+        </button>
+        <mat-menu #profileMenu="matMenu">
+          <a mat-menu-item routerLink="/configuracion">Configuración</a>
+          <button mat-menu-item type="button" [disabled]="signingOut()" (click)="logout()">Cerrar sesión</button>
+        </mat-menu>
+      </div>
+    </mat-toolbar>
+    <main #mainContent id="main-content" tabindex="-1">
+      @if (hasUnexpectedError()) {
+        <p class="error-banner" role="alert">Ocurrió un error inesperado. Si la pantalla dejó de responder, recarga la página.</p>
+      }
+      @if (logoutError()) {
+        <p class="error-banner" role="alert">No se pudo cerrar la sesión. Intenta de nuevo.</p>
+      }
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

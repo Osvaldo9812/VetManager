@@ -1,0 +1,2 @@
+import {inject} from '@angular/core';import {CanActivateFn,Router} from '@angular/router';import {map,catchError,of} from 'rxjs';import {AuthService} from '../services/auth-service';
+export const reportGuard:CanActivateFn=()=>{const denied=inject(Router).createUrlTree(['/acceso-restringido']);return inject(AuthService).syncIdentity().pipe(map(u=>u.permissions.some(p=>p.startsWith('REPORT_')&&p!=='REPORT_EXPORT')||denied),catchError(()=>of(denied)));};

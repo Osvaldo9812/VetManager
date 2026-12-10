@@ -1,0 +1,9 @@
+/node_modules/
+/dist/
+/.angular/
+/out-tsc/
+/coverage/
+/.npm-cache/
+
+/test-results/
+/playwright-report/

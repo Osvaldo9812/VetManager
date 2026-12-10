@@ -1,0 +1,74 @@
+<header class="heading">
+  <div><h1>Propietarios</h1><p>Busca y consulta los datos de contacto de los responsables.</p></div>
+  @if (canWrite()) { <a mat-flat-button routerLink="/propietarios/nuevo">Registrar propietario</a> }
+</header>
+
+<mat-card appearance="outlined" class="panel">
+  <mat-card-content>
+    <form [formGroup]="form" (ngSubmit)="search()">
+      <div class="fields">
+        <mat-form-field appearance="outline">
+          <mat-label>Nombre o teléfono</mat-label>
+          <input matInput formControlName="q" maxlength="120" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Estado</mat-label>
+          <mat-select formControlName="state">
+            <mat-option value="ACTIVE">Activos</mat-option>
+            <mat-option value="ARCHIVED">Archivados</mat-option>
+            <mat-option value="ALL">Todos</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" floatLabel="always">
+          <mat-label>Registrado desde (UTC)</mat-label>
+          <input matInput type="date" formControlName="registeredFrom" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" floatLabel="always">
+          <mat-label>Registrado hasta (UTC)</mat-label>
+          <input matInput type="date" formControlName="registeredTo" />
+        </mat-form-field>
+      </div>
+      <div class="actions">
+        <button mat-flat-button type="submit">Buscar</button>
+        <button mat-button type="button" (click)="clear()">Limpiar filtros</button>
+      </div>
+    </form>
+  </mat-card-content>
+</mat-card>
+
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (busy()) { <p role="status">Cargando propietarios…</p> }
+@else if (results(); as result) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      <h2 id="owner-results">Resultados</h2>
+      <p role="status">{{ result.total }} propietarios</p>
+      @if (result.items.length) {
+        <div class="table-region" role="region" aria-labelledby="owner-results" tabindex="0">
+          <table aria-labelledby="owner-results">
+            <thead><tr><th scope="col">Propietario</th><th scope="col">Contacto</th>
+              <th scope="col">Registro (UTC)</th><th scope="col">Estado</th></tr></thead>
+            <tbody>
+              @for (owner of result.items; track owner.id) {
+                <tr>
+                  <th scope="row"><a [routerLink]="['/propietarios', owner.id]">{{ owner.firstName }} {{ owner.lastName }}</a></th>
+                  <td>{{ owner.phone || '—' }}<small>{{ owner.email }}</small></td>
+                  <td>{{ owner.registeredAt | date:'dd/MM/yyyy':'UTC' }}</td>
+                  <td><vet-status-label [tone]="owner.active ? 'success' : 'neutral'">{{ owner.active ? 'Activo' : 'Archivado' }}</vet-status-label></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p>No hay propietarios que coincidan con los filtros.</p>
+      }
+      <div class="actions pagination" aria-label="Paginación de propietarios">
+        <button mat-button type="button" [disabled]="result.page === 0" (click)="goTo(result.page - 1)">Anterior</button>
+        <span>Página {{ result.page + 1 }}</span>
+        <button mat-button type="button" [disabled]="(result.page + 1) * result.size >= result.total"
+          (click)="goTo(result.page + 1)">Siguiente</button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+}

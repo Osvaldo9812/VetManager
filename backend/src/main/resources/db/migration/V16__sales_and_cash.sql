@@ -1,0 +1,107 @@
+CREATE TABLE caja (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,nombre VARCHAR(120) NOT NULL UNIQUE,activo BOOLEAN NOT NULL DEFAULT TRUE,
+ version BIGINT NOT NULL DEFAULT 0,creado_por BIGINT UNSIGNED NOT NULL,FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE metodo_pago (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,codigo VARCHAR(30) NOT NULL UNIQUE,nombre VARCHAR(80) NOT NULL,
+ efectivo BOOLEAN NOT NULL,activo BOOLEAN NOT NULL DEFAULT TRUE,version BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO metodo_pago(codigo,nombre,efectivo) VALUES ('CASH','Efectivo',TRUE),('CARD','Tarjeta',FALSE),('TRANSFER','Transferencia',FALSE);
+CREATE TABLE turno_caja (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,caja_id BIGINT UNSIGNED NOT NULL,usuario_id BIGINT UNSIGNED NOT NULL,
+ moneda CHAR(3) CHARACTER SET ascii NOT NULL,estado VARCHAR(10) NOT NULL CHECK(estado IN ('OPEN','CLOSED')),
+ fondo DECIMAL(14,2) NOT NULL CHECK(fondo>=0),contado DECIMAL(14,2) NULL,esperado_cierre DECIMAL(14,2) NULL,
+ diferencia DECIMAL(14,2) NULL,motivo_cierre VARCHAR(255) NULL,version BIGINT NOT NULL DEFAULT 0,
+ abierto_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),cerrado_en DATETIME(6) NULL,
+ cajero_abierto BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN estado='OPEN' THEN usuario_id ELSE NULL END) STORED,
+ caja_abierta BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN estado='OPEN' THEN caja_id ELSE NULL END) STORED,
+ UNIQUE KEY uq_turno_cajero(cajero_abierto),UNIQUE KEY uq_turno_caja(caja_abierta),
+ FOREIGN KEY(caja_id) REFERENCES caja(id),FOREIGN KEY(usuario_id) REFERENCES usuario(id),
+ KEY ix_turno_usuario(usuario_id,id),CHECK(contado IS NULL OR contado>=0),
+ CHECK((estado='OPEN' AND cerrado_en IS NULL AND contado IS NULL AND esperado_cierre IS NULL AND diferencia IS NULL)
+ OR (estado='CLOSED' AND cerrado_en IS NOT NULL AND contado IS NOT NULL AND esperado_cierre IS NOT NULL AND diferencia=contado-esperado_cierre))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE venta_precio (
+ producto_id BIGINT UNSIGNED PRIMARY KEY,precio DECIMAL(14,2) NOT NULL CHECK(precio>=0),version BIGINT NOT NULL DEFAULT 0,
+ FOREIGN KEY(producto_id) REFERENCES producto(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE servicio_venta (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,codigo VARCHAR(80) NOT NULL UNIQUE,nombre VARCHAR(160) NOT NULL,
+ precio DECIMAL(14,2) NOT NULL CHECK(precio>=0),activo BOOLEAN NOT NULL DEFAULT TRUE,version BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE venta (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,estado VARCHAR(12) NOT NULL CHECK(estado IN ('PENDING','PAID','REFUNDED','CANCELLED')),
+ propietario_id BIGINT UNSIGNED NULL,mascota_id BIGINT UNSIGNED NULL,cliente VARCHAR(281) NOT NULL,paciente VARCHAR(255) NULL,
+ moneda CHAR(3) CHARACTER SET ascii NOT NULL,total DECIMAL(14,2) NOT NULL CHECK(total>=0),version BIGINT NOT NULL DEFAULT 0,
+ creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ confirmado_en DATETIME(6) NULL,FOREIGN KEY(propietario_id) REFERENCES propietario(id),FOREIGN KEY(mascota_id) REFERENCES mascota(id),
+ FOREIGN KEY(creado_por) REFERENCES usuario(id),KEY ix_venta_estado(estado,id),KEY ix_venta_cliente(propietario_id,id),
+ CHECK(mascota_id IS NULL OR propietario_id IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE venta_linea (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,venta_id BIGINT UNSIGNED NOT NULL,tipo VARCHAR(10) NOT NULL CHECK(tipo IN ('PRODUCT','SERVICE')),
+ producto_id BIGINT UNSIGNED NULL,servicio_id BIGINT UNSIGNED NULL,nombre VARCHAR(255) NOT NULL,unidad VARCHAR(80) NOT NULL,
+ cantidad DECIMAL(18,6) NOT NULL CHECK(cantidad>0),precio DECIMAL(14,2) NOT NULL CHECK(precio>=0),
+ bruto DECIMAL(14,2) NOT NULL,descuento DECIMAL(14,2) NOT NULL DEFAULT 0,total DECIMAL(14,2) NOT NULL,
+ motivo_descuento VARCHAR(255) NULL,receta_referencia VARCHAR(120) NULL,receta_verificada BOOLEAN NOT NULL DEFAULT FALSE,
+ FOREIGN KEY(venta_id) REFERENCES venta(id),FOREIGN KEY(producto_id) REFERENCES producto(id),FOREIGN KEY(servicio_id) REFERENCES servicio_venta(id),
+ UNIQUE KEY uq_venta_producto(venta_id,producto_id),UNIQUE KEY uq_venta_servicio(venta_id,servicio_id),
+ CHECK((tipo='PRODUCT' AND producto_id IS NOT NULL AND servicio_id IS NULL) OR (tipo='SERVICE' AND servicio_id IS NOT NULL AND producto_id IS NULL)),
+ CHECK(bruto>=0 AND descuento>=0 AND descuento<=bruto AND total=bruto-descuento)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE venta_salida (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,linea_id BIGINT UNSIGNED NOT NULL,movimiento_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ FOREIGN KEY(linea_id) REFERENCES venta_linea(id),FOREIGN KEY(movimiento_id) REFERENCES movimiento_stock(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE pago (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,venta_id BIGINT UNSIGNED NOT NULL,turno_id BIGINT UNSIGNED NOT NULL,
+ metodo_id BIGINT UNSIGNED NOT NULL,metodo_nombre VARCHAR(80) NOT NULL,efectivo BOOLEAN NOT NULL,
+ importe DECIMAL(14,2) NOT NULL CHECK(importe>0),entregado DECIMAL(14,2) NULL,cambio DECIMAL(14,2) NULL,
+ referencia VARCHAR(120) NULL,creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ UNIQUE KEY uq_pago_metodo(venta_id,metodo_id),FOREIGN KEY(venta_id) REFERENCES venta(id),FOREIGN KEY(turno_id) REFERENCES turno_caja(id),
+ FOREIGN KEY(metodo_id) REFERENCES metodo_pago(id),FOREIGN KEY(creado_por) REFERENCES usuario(id),
+ CHECK((efectivo=TRUE AND entregado>=importe AND cambio=entregado-importe) OR (efectivo=FALSE AND entregado IS NULL AND cambio IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE reembolso (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,venta_id BIGINT UNSIGNED NOT NULL UNIQUE,turno_id BIGINT UNSIGNED NOT NULL,
+ motivo VARCHAR(255) NOT NULL,creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ FOREIGN KEY(venta_id) REFERENCES venta(id),FOREIGN KEY(turno_id) REFERENCES turno_caja(id),FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE reembolso_pago (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,reembolso_id BIGINT UNSIGNED NOT NULL,pago_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ importe DECIMAL(14,2) NOT NULL CHECK(importe>0),FOREIGN KEY(reembolso_id) REFERENCES reembolso(id),FOREIGN KEY(pago_id) REFERENCES pago(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE devolucion_venta (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,reembolso_id BIGINT UNSIGNED NOT NULL,salida_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ recibida DECIMAL(18,6) NOT NULL,reintegrada DECIMAL(18,6) NOT NULL,movimiento_id BIGINT UNSIGNED NULL UNIQUE,
+ FOREIGN KEY(reembolso_id) REFERENCES reembolso(id),FOREIGN KEY(salida_id) REFERENCES venta_salida(id),FOREIGN KEY(movimiento_id) REFERENCES movimiento_stock(id),
+ CHECK(recibida>0 AND reintegrada>=0 AND reintegrada<=recibida),
+ CHECK((reintegrada=0 AND movimiento_id IS NULL) OR (reintegrada>0 AND movimiento_id IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE movimiento_caja (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,turno_id BIGINT UNSIGNED NOT NULL,metodo_id BIGINT UNSIGNED NOT NULL,
+ tipo VARCHAR(12) NOT NULL CHECK(tipo IN ('OPEN','SALE','REFUND','DEPOSIT','WITHDRAW')),
+ importe DECIMAL(14,2) NOT NULL,motivo VARCHAR(255) NOT NULL,pago_id BIGINT UNSIGNED NULL UNIQUE,reembolso_pago_id BIGINT UNSIGNED NULL UNIQUE,
+ creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ FOREIGN KEY(turno_id) REFERENCES turno_caja(id),FOREIGN KEY(metodo_id) REFERENCES metodo_pago(id),FOREIGN KEY(pago_id) REFERENCES pago(id),
+ FOREIGN KEY(reembolso_pago_id) REFERENCES reembolso_pago(id),FOREIGN KEY(creado_por) REFERENCES usuario(id),KEY ix_movimiento_turno(turno_id,id),
+ CHECK((tipo='OPEN' AND importe>=0) OR (tipo IN ('SALE','DEPOSIT') AND importe>0) OR (tipo IN ('REFUND','WITHDRAW') AND importe<0)),
+ CHECK((tipo='SALE')=(pago_id IS NOT NULL)),CHECK((tipo='REFUND')=(reembolso_pago_id IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE pos_operacion (
+ id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,tipo VARCHAR(20) NOT NULL,recurso_id BIGINT UNSIGNED NOT NULL,
+ huella CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,creado_por BIGINT UNSIGNED NOT NULL,
+ creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE pos_evento (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,tipo VARCHAR(30) NOT NULL,recurso VARCHAR(20) NOT NULL,recurso_id BIGINT UNSIGNED NOT NULL,
+ detalle JSON NOT NULL,creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ FOREIGN KEY(creado_por) REFERENCES usuario(id),KEY ix_pos_evento(recurso,recurso_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO permiso(codigo) VALUES ('SALE_READ'),('SALE_WRITE'),('SALE_PAY'),('SALE_DISCOUNT'),('SALE_DISPENSE'),('SALE_REFUND'),('SALE_CONFIG'),
+ ('CASH_READ'),('CASH_OPERATE'),('CASH_MOVE'),('CASH_ADMIN') ON DUPLICATE KEY UPDATE codigo=permiso.codigo;
+INSERT INTO rol_permiso(rol_id,permiso_id) SELECT r.id,p.id FROM rol r CROSS JOIN permiso p
+WHERE ((r.codigo='ADMIN' AND p.codigo IN ('SALE_READ','SALE_WRITE','SALE_PAY','SALE_DISCOUNT','SALE_DISPENSE','SALE_REFUND','SALE_CONFIG','CASH_READ','CASH_OPERATE','CASH_MOVE','CASH_ADMIN'))
+ OR (r.codigo='CASHIER' AND p.codigo IN ('SALE_READ','SALE_WRITE','SALE_PAY','SALE_DISCOUNT','SALE_DISPENSE','SALE_REFUND','CASH_READ','CASH_OPERATE','CASH_MOVE'))
+ OR (r.codigo='RECEPTIONIST' AND p.codigo IN ('SALE_READ','SALE_WRITE')))
+AND NOT EXISTS(SELECT 1 FROM rol_permiso rp WHERE rp.rol_id=r.id AND rp.permiso_id=p.id);

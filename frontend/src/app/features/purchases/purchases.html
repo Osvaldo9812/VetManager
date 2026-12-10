@@ -1,0 +1,109 @@
+<header><h1>Compras y proveedores</h1><p>Órdenes, recepción de mercancía y devoluciones con trazabilidad</p></header>
+@if(error){<p class="error" role="alert">{{error}}</p>}<p aria-live="polite">{{busy?'Procesando…':notice}}</p>
+<mat-card appearance="outlined"><mat-card-content>
+ <div class="heading"><h2>Historial de compras</h2>@if(canWrite()){<button mat-flat-button [disabled]="busy" (click)="start()">Nueva orden</button>}</div>
+ <div class="actions">
+  <mat-form-field appearance="outline"><mat-label>Buscar folio o proveedor</mat-label><input matInput [(ngModel)]="query" maxlength="120" (keyup.enter)="filter()"></mat-form-field>
+  <mat-form-field appearance="outline"><mat-label>Estado de orden</mat-label><select matNativeControl [(ngModel)]="state" (ngModelChange)="filter()"><option value="">Todos</option>@for(s of states;track s){<option [value]="s">{{labels[s]}}</option>}</select></mat-form-field>
+  <mat-form-field appearance="outline"><mat-label>Proveedor de la orden</mat-label><select matNativeControl [(ngModel)]="supplierFilter" (ngModelChange)="filter()"><option value="">Todos</option>@for(s of context?.suppliers??[];track s.id){<option [value]="s.id">{{s.name}}</option>}</select></mat-form-field>
+  <button mat-button (click)="filter()">Buscar</button>
+ </div>
+ <div class="table-scroll"><table><caption>Órdenes registradas</caption><thead><tr><th scope="col">Folio</th><th scope="col">Proveedor</th><th scope="col">Estado</th><th scope="col">Registro</th><th scope="col">Acción</th></tr></thead>
+ <tbody>@for(o of orders;track o.id){<tr><td>OC-{{o.id}}</td><td>{{o.supplier}}</td><td>{{labels[o.state]}}</td><td>{{o.createdAt|date:'short'}}</td><td><button mat-button [disabled]="busy" (click)="open(o.id)">Abrir OC-{{o.id}}</button></td></tr>}@empty{<tr><td colspan="5">Sin órdenes para este filtro.</td></tr>}</tbody></table></div>
+ <div class="actions"><button mat-button [disabled]="busy||page===0" (click)="pageBy(-1)">Anterior</button><button mat-button [disabled]="busy||!more" (click)="pageBy(1)">Siguiente</button></div>
+</mat-card-content></mat-card>
+
+@if(editing&&canWrite()){
+<mat-card appearance="outlined"><mat-card-content><h2>{{editId?'Editar borrador OC-'+editId:'Crear borrador'}}</h2>
+ <p>Guardar o enviar la orden no modifica existencias. Cantidades en la unidad base de almacén; costos por esa misma unidad.</p>
+ <form #draftForm="ngForm" (ngSubmit)="save(draftForm)">
+ <fieldset [disabled]="busy"><legend>Condiciones de compra</legend><div class="grid">
+  <mat-form-field appearance="outline"><mat-label>Proveedor activo</mat-label><select matNativeControl name="draftSupplier" [(ngModel)]="draft.supplierId" (ngModelChange)="draftKey=uuid()" required><option value="">Seleccionar</option>@for(s of context?.suppliers??[];track s.id){@if(s.active){<option [value]="s.id">{{s.name}}</option>}}</select></mat-form-field>
+  <mat-form-field appearance="outline"><mat-label>Moneda (código de tres letras)</mat-label><input matInput name="currency" [(ngModel)]="draft.currency" (ngModelChange)="draftKey=uuid()" pattern="[A-Z]{3}" maxlength="3" required><mat-hint>MXN es el valor inicial; verifica la moneda acordada.</mat-hint></mat-form-field>
+ </div><mat-form-field appearance="outline"><mat-label>Notas de la orden</mat-label><textarea matInput name="notes" [(ngModel)]="draft.notes" (ngModelChange)="draftKey=uuid()" maxlength="2000"></textarea></mat-form-field>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar producto activo por nombre o SKU</mat-label><input matInput name="productQuery" [(ngModel)]="productQuery" maxlength="120"></mat-form-field><button mat-button type="button" (click)="searchProducts()">Buscar productos</button></div>
+ <p>Se muestran hasta 50 coincidencias. Refina la búsqueda para encontrar otros productos.</p>
+ <div class="actions">@for(p of products;track p.id){<button mat-stroked-button type="button" (click)="addProduct(p)">{{p.name}} · {{p.sku}} · Agregar</button>}</div>
+ @for(l of draft.lines;track l.productId;let i=$index){
+ <article class="entry"><h3>{{productName(l.productId)}}</h3><p>Unidad: {{productUnit(l.productId)}}</p><div class="grid">
+  <mat-form-field appearance="outline"><mat-label>Cantidad solicitada</mat-label><input matInput [name]="'quantity_'+i" [(ngModel)]="l.quantity" (ngModelChange)="draftKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+  <mat-form-field appearance="outline"><mat-label>Costo acordado por unidad</mat-label><input matInput [name]="'cost_'+i" [(ngModel)]="l.unitCost" (ngModelChange)="draftKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="nonNegativeQuantity"><mat-error>Usa un valor no negativo y hasta seis decimales.</mat-error></mat-form-field>
+ </div><button mat-button type="button" (click)="removeLine(i)">Retirar {{productName(l.productId)}} de la orden</button></article>
+ }@empty{<p>Agrega al menos un producto.</p>}
+ </fieldset><div class="actions"><button mat-flat-button [disabled]="busy||draftForm.invalid||!draft.lines.length">Guardar borrador</button><button mat-button type="button" [disabled]="busy" (click)="editing=false">Cerrar formulario</button></div>
+ </form>
+</mat-card-content></mat-card>}
+
+@if(detail;as d){
+<mat-card appearance="outlined" class="case"><mat-card-content>
+ <div class="heading"><h2>Orden OC-{{d.order.id}} · {{labels[d.order.state]}}</h2><button mat-stroked-button [disabled]="busy" (click)="reload()">Recargar orden y reiniciar captura</button></div>
+ <p>{{d.order.supplier}} · Moneda {{d.order.currency}} · Versión {{d.order.version}}</p><p>Creada por {{d.order.createdBy}} · {{d.order.createdAt|date:'short'}}</p><p class="note">{{d.order.notes}}</p>
+ <p>Costo solicitado: {{d.orderedCost}} {{d.order.currency}} · Recibido bruto: {{d.receivedCost}} {{d.order.currency}} · Devuelto: {{d.returnedCost}} {{d.order.currency}}</p>
+ <p>Importes de adquisición sin impuestos, descuentos globales ni conversión de moneda.</p>
+ <div class="table-scroll"><table><caption>Detalle de la orden</caption><thead><tr><th scope="col">Producto</th><th scope="col">Unidad</th><th scope="col">Pedido</th><th scope="col">Recibido acumulado</th><th scope="col">Costo acordado</th></tr></thead>
+ <tbody>@for(l of d.lines;track l.id){<tr><td>{{l.product}} · {{l.sku}}</td><td>{{l.unit}}</td><td>{{l.quantity}}</td><td>{{l.received}}</td><td>{{l.unitCost}} {{d.order.currency}}</td></tr>}</tbody></table></div>
+ @if(canWrite()&&editable()){<button mat-button [disabled]="busy" (click)="edit()">Editar borrador</button>}
+ @if(canWrite()&&cancellable()){
+ <form #changeForm="ngForm"><fieldset [disabled]="busy"><legend>Cambio de estado</legend>
+ <mat-form-field appearance="outline"><mat-label>Motivo de envío o cancelación</mat-label><input matInput name="changeReason" [(ngModel)]="changeReason" (ngModelChange)="changeKey=uuid()" maxlength="255" required></mat-form-field>
+ <div class="actions">@if(editable()){<button mat-flat-button type="button" [disabled]="busy||changeForm.invalid" (click)="transition('submit',changeForm)">Enviar orden</button>}
+ <button mat-stroked-button type="button" [disabled]="busy||changeForm.invalid" (click)="transition('cancel',changeForm)">Cancelar saldo pendiente</button></div>
+ </fieldset></form>}
+ @if(canReceive()&&receivable()){
+ <h3>Recibir mercancía</h3><p>Registra solo lo recibido físicamente. Puedes dividir una línea entre varios lotes. La cantidad recibida no puede superar lo pedido pendiente.</p>
+ <form #receiptForm="ngForm" (ngSubmit)="receive(receiptForm)"><fieldset [disabled]="busy"><legend>Recepción parcial o total</legend>
+ @for(item of receiptLines;track $index;let i=$index){
+ <article class="entry"><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Línea de la orden</mat-label><select matNativeControl [name]="'receiptLine_'+i" [(ngModel)]="item.orderLineId" (ngModelChange)="receiptChanged(i)" required><option value="">Seleccionar</option>@for(l of d.lines;track l.id){<option [value]="l.id">{{l.product}} · Pedido {{l.quantity}} / Recibido {{l.received}} {{l.unit}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Cantidad recibida</mat-label><input matInput [name]="'receiptQuantity_'+i" [(ngModel)]="item.quantity" (ngModelChange)="receiptKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Costo real por unidad</mat-label><input matInput [name]="'receiptCost_'+i" [(ngModel)]="item.unitCost" (ngModelChange)="receiptKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="nonNegativeQuantity"><mat-error>Usa un valor no negativo y hasta seis decimales.</mat-error></mat-form-field>
+ @if(receiptLine(item.orderLineId)?.lotControlled){
+ <mat-form-field appearance="outline"><mat-label>Código de lote propio</mat-label><input matInput [name]="'batch_'+i" [(ngModel)]="item.batchCode" (ngModelChange)="receiptKey=uuid()" maxlength="80" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Caducidad</mat-label><input matInput type="date" [name]="'expiry_'+i" [(ngModel)]="item.expiresAt" (ngModelChange)="receiptKey=uuid()" [min]="context?.today" required></mat-form-field>
+ }
+ </div><p>Unidad de almacén: {{receiptLine(item.orderLineId)?.unit}}</p><button mat-button type="button" (click)="removeReceipt(i)">Retirar fila {{i+1}} de recepción</button></article>
+ }
+ <button mat-stroked-button type="button" (click)="addReceipt()">Agregar línea de recepción</button>
+ <mat-form-field appearance="outline"><mat-label>Motivo o referencia de entrega</mat-label><input matInput name="receiptReason" [(ngModel)]="receiptReason" (ngModelChange)="receiptKey=uuid()" maxlength="255" required></mat-form-field>
+ </fieldset><button mat-flat-button [disabled]="busy||receiptForm.invalid||!receiptLines.length">Confirmar recepción e inventario</button></form>}
+ <h3>Historial de recepciones</h3>
+ @for(r of d.receipts;track r.id){<article class="entry"><h4>Recepción {{r.receiptId}} · Línea {{r.id}} · {{r.product}}</h4>
+ <p>Lote {{r.batch}} · Caducidad {{r.expiresAt||'No aplica'}} · Recibido {{r.quantity}} · Devuelto {{r.returned}}</p>
+ <p>Costo real por unidad {{r.unitCost}} {{d.order.currency}} · Movimiento de inventario #{{r.movementId}}</p><p>{{r.actor}} · {{r.recordedAt|date:'short'}} · {{r.reason}}</p>
+ </article>}@empty{<p>Aún no hay mercancía recibida.</p>}
+ @if(canReturn()&&d.receipts.length){
+ <h3>Devolver a proveedor</h3><p>La devolución retira mercancía del lote recibido, conserva su costo original y no reabre lo pedido. Debe existir stock físico suficiente.</p>
+ <form #returnForm="ngForm" (ngSubmit)="returnGoods(returnForm)"><fieldset [disabled]="busy"><legend>Recepciones de origen</legend>
+ @for(item of returnLines;track $index;let i=$index){<article class="entry"><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Recepción de origen</mat-label><select matNativeControl [name]="'returnSource_'+i" [(ngModel)]="item.receiptLineId" (ngModelChange)="returnKey=uuid()" required><option value="">Seleccionar</option>@for(r of d.receipts;track r.id){<option [value]="r.id">#{{r.id}} · {{r.product}} · {{r.batch}} · Recibido {{r.quantity}} / Devuelto {{r.returned}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Cantidad a devolver</mat-label><input matInput [name]="'returnQuantity_'+i" [(ngModel)]="item.quantity" (ngModelChange)="returnKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+ </div><button mat-button type="button" (click)="removeReturn(i)">Retirar fila {{i+1}} de devolución</button></article>}
+ <button mat-stroked-button type="button" (click)="addReturn()">Agregar línea de devolución</button>
+ <mat-form-field appearance="outline"><mat-label>Motivo de devolución</mat-label><input matInput name="returnReason" [(ngModel)]="returnReason" (ngModelChange)="returnKey=uuid()" maxlength="255" required></mat-form-field>
+ </fieldset><button mat-flat-button [disabled]="busy||returnForm.invalid||!returnLines.length">Confirmar devolución y salida</button></form>}
+ <h3>Historial de devoluciones</h3>
+ @for(r of d.returns;track r.id){<article class="entry"><p>{{r.product}} · Lote {{r.batch}} · Cantidad {{r.quantity}} · Costo por unidad {{r.unitCost}} {{d.order.currency}}</p>
+ <p>Recepción de origen #{{r.receiptLineId}} · Movimiento #{{r.movementId}} · {{r.actor}} · {{r.recordedAt|date:'short'}}</p><p>{{r.reason}}</p></article>}@empty{<p>Sin devoluciones.</p>}
+ <h3>Trazabilidad de la orden</h3><ul>@for(e of d.events;track e.id){<li>{{e.type}} · {{e.actor}} · {{e.recordedAt|date:'short'}}<details><summary>Datos registrados</summary><pre>{{e.detail|json}}</pre></details></li>}</ul>
+</mat-card-content></mat-card>}
+
+<mat-card appearance="outlined"><mat-card-content>
+ <div class="heading"><h2>Catálogo de proveedores</h2>@if(canSupplier()){<button mat-flat-button [disabled]="busy" (click)="editSupplier(null)">Nuevo proveedor</button>}</div>
+ <div class="actions">
+ <mat-form-field appearance="outline"><mat-label>Buscar proveedor</mat-label><input matInput [(ngModel)]="supplierQuery" maxlength="120" (keyup.enter)="filterSuppliers()"></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Estado del proveedor</mat-label><select matNativeControl [(ngModel)]="supplierState" (ngModelChange)="filterSuppliers()"><option value="ALL">Todos</option><option value="ACTIVE">Activos</option><option value="INACTIVE">Inactivos</option></select></mat-form-field>
+ <button mat-button (click)="filterSuppliers()">Buscar proveedor</button></div>
+ <div class="patient-grid">@for(s of suppliers;track s.id){<article class="patient"><h3>{{s.name}}</h3><p>{{s.active?'Activo':'Inactivo'}} · {{s.phone||'Sin teléfono'}}</p><p>{{s.email||'Sin correo'}}</p><p>{{s.address}}</p>@if(canSupplier()){<button mat-button [disabled]="busy" (click)="editSupplier(s)">Editar {{s.name}}</button>}</article>}@empty{<p>Sin proveedores para este filtro.</p>}</div>
+ <div class="actions"><button mat-button [disabled]="busy||supplierPage===0" (click)="suppliersBy(-1)">Anterior proveedores</button><button mat-button [disabled]="busy||!moreSuppliers" (click)="suppliersBy(1)">Siguiente proveedores</button></div>
+ @if(supplierEditing&&canSupplier()){
+ <form #supplierForm="ngForm" (ngSubmit)="saveSupplier(supplierForm)"><fieldset [disabled]="busy"><legend>{{supplierId?'Editar proveedor':'Registrar proveedor'}}</legend><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Nombre del proveedor</mat-label><input matInput name="supplierName" [(ngModel)]="supplier.name" maxlength="160" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput name="phone" [(ngModel)]="supplier.phone" pattern="\+?[0-9]{7,15}" maxlength="16"></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Correo electrónico</mat-label><input matInput type="email" email name="email" [(ngModel)]="supplier.email" maxlength="254"></mat-form-field>
+ </div><mat-form-field appearance="outline"><mat-label>Dirección</mat-label><input matInput name="address" [(ngModel)]="supplier.address" maxlength="500"></mat-form-field>
+ <label><input type="checkbox" name="active" [(ngModel)]="supplier.active"> Proveedor activo</label>
+ <mat-form-field appearance="outline"><mat-label>Motivo del cambio</mat-label><input matInput name="supplierReason" [(ngModel)]="supplier.reason" maxlength="255" required></mat-form-field>
+ </fieldset><div class="actions"><button mat-flat-button [disabled]="busy||supplierForm.invalid">Guardar proveedor</button>
+ @if(supplierId){<button mat-stroked-button type="button" [disabled]="busy||supplierForm.invalid" (click)="archiveSupplier(supplierForm)">Desactivar proveedor conservando historial</button>}
+ <button mat-button type="button" [disabled]="busy" (click)="supplierEditing=false">Cerrar proveedor</button></div></form>}
+</mat-card-content></mat-card>

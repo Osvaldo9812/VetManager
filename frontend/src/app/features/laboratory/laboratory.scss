@@ -1,0 +1,6 @@
+@use '../hospitalization/hospitalization';
+input[type='file'] { display:block;max-width:100%; }
+form { margin-block:1rem; }
+.value { padding:.75rem;border:1px solid var(--mat-sys-outline-variant);border-radius:.5rem;margin-block:.75rem; }
+.raw-value { font-weight:600;white-space:pre-wrap; }
+li { margin-block:.5rem; }

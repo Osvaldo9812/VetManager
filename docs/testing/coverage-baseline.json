@@ -1,0 +1,16 @@
+{
+  "description": "Suelo conservador de fase 29; objetivos independientes: 80% líneas, 70% ramas. No bajar sin revisión.",
+  "backend": {
+    "line": 88.36,
+    "branch": 65.77
+  },
+  "frontend": {
+    "line": 43.22,
+    "branch": 40.75
+  },
+  "minimumTests": {
+    "backend": 97,
+    "frontend": 61,
+    "e2e": 14
+  }
+}

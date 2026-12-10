@@ -1,0 +1,250 @@
+<header><h1>Laboratorio y estudios</h1><p>Solicitudes, muestras, resultados y revisión veterinaria</p></header>
+@if(error){<p class="error" role="alert">{{error}}</p>}
+<p aria-live="polite">{{busy?'Procesando…':notice}}</p>
+
+@if(canRequest()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Solicitar estudio</h2>
+    <form #orderForm="ngForm" (ngSubmit)="create(orderForm)">
+      <fieldset [disabled]="busy"><legend>Paciente y estudio solicitado</legend>
+        <div class="grid">
+          <mat-form-field appearance="outline"><mat-label>Paciente y consulta propia</mat-label><select matNativeControl name="consultationId" [(ngModel)]="request.consultationId" required>
+            <option value="">Selecciona una consulta</option>@for(option of context?.consultations;track option.id){<option [value]="option.id">{{option.name}}</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Estudio</mat-label><select matNativeControl name="studyId" [(ngModel)]="request.studyId" required>
+            <option value="">Selecciona un estudio</option>@for(study of context?.studies;track study.id){<option [value]="study.id">{{study.name}} · {{study.code}}</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Método</mat-label><select matNativeControl name="methodId" [(ngModel)]="request.methodId" required>
+            <option value="">Selecciona un método</option>@for(option of context?.methods;track option.id){<option [value]="option.id">{{option.name}}</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Laboratorio</mat-label><select matNativeControl name="laboratoryId" [(ngModel)]="request.laboratoryId" required>
+            <option value="">Selecciona un laboratorio</option>@for(option of context?.laboratories;track option.id){<option [value]="option.id">{{option.name}}</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Personal de procesamiento</mat-label><select matNativeControl name="assignedTo" [(ngModel)]="request.assignedTo">
+            <option value="">Solicitante autorizado</option>@for(option of context?.staff;track option.id){<option [value]="option.id">{{option.name}}</option>}
+          </select></mat-form-field>
+        </div>
+        @if(request.studyId){<p>Pruebas incluidas</p><ul>@for(test of studyTests();track test.id){<li>{{test.name}} · {{test.code}}</li>}</ul>}
+        <mat-form-field appearance="outline"><mat-label>Motivo de solicitud</mat-label><textarea matInput name="reason" [(ngModel)]="request.reason" maxlength="4000" required></textarea></mat-form-field>
+      </fieldset>
+      <button mat-flat-button [disabled]="busy||orderForm.invalid">Registrar solicitud</button>
+    </form>
+  </mat-card-content></mat-card>
+}
+
+@if(canRead()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Solicitudes e historial de estudios</h2>
+    <div class="actions">
+      <mat-form-field appearance="outline"><mat-label>Estado</mat-label><select matNativeControl [disabled]="busy" [(ngModel)]="state" (ngModelChange)="filter()">
+        <option value="">Todos</option><option value="REQUESTED">Solicitado</option><option value="COLLECTED">Recolectado</option>
+        <option value="PROCESSING">Procesando</option><option value="COMPLETED">Completado</option><option value="CANCELLED">Cancelado</option>
+      </select></mat-form-field>
+      @if(pet){<a mat-button routerLink="/laboratorio">Ver solicitudes autorizadas</a>}
+    </div>
+    <div class="patient-grid">@for(row of rows;track row.id){
+      <article class="patient"><h3>{{row.patient}} · {{row.study}}</h3><p>{{labels[row.state]}} · {{row.laboratory}} · {{row.method}}</p>
+        <p>{{row.requestedAt|date:'dd/MM/yyyy HH:mm'}} · Procesamiento asignado a {{row.assignedTo}}</p>
+        <button mat-stroked-button type="button" [disabled]="busy" (click)="open(row.id)">Abrir solicitud #{{row.id}}</button>
+      </article>
+    }@empty{<p>Sin solicitudes visibles.</p>}</div>
+    <div class="actions"><button mat-button type="button" [disabled]="busy||page===0" (click)="pageBy(-1)">Anterior</button>
+      <button mat-button type="button" [disabled]="busy||!more" (click)="pageBy(1)">Siguiente</button></div>
+  </mat-card-content></mat-card>
+}
+@if(detail;as selected){
+  <mat-card appearance="outlined" class="case"><mat-card-content>
+    <h2>{{selected.order.patient}} · {{selected.order.study}}</h2>
+    <p>{{labels[selected.order.state]}} · {{selected.order.laboratory}} · {{selected.order.method}}</p>
+    <p>Especie de la solicitud {{nameOf(selected.order.speciesId,'species')}} · Personal asignado {{selected.order.assignedTo}}</p>
+    <p class="note">{{selected.order.reason}}</p>
+    <div class="actions">
+      @if(selected.canProcess&&selected.order.state==='COLLECTED'){<button mat-flat-button type="button" [disabled]="busy" (click)="changeState('PROCESSING')">Iniciar procesamiento</button>}
+      @if(selected.canProcess&&selected.order.state==='PROCESSING'){<button mat-flat-button type="button" [disabled]="busy||!selected.results.length" (click)="changeState('COMPLETED')">Completar procesamiento</button>}
+      @if(selected.canCancel){
+        <mat-form-field appearance="outline"><mat-label>Motivo de cancelación</mat-label><input matInput [(ngModel)]="cancelReason" maxlength="255"></mat-form-field>
+        <button mat-stroked-button type="button" [disabled]="busy||!cancelReason.trim()" (click)="changeState('CANCELLED')">Cancelar solicitud</button>
+      }
+    </div>
+  </mat-card-content></mat-card>
+
+  @if(selected.canProcess&&(selected.order.state==='REQUESTED'||selected.order.state==='COLLECTED')){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Registro de muestra</h2>
+      <form #sampleForm="ngForm" (ngSubmit)="collect(sampleForm)">
+        <fieldset [disabled]="busy"><legend>Recolección e identificación</legend>
+          <p>Tipo requerido {{nameOf(selected.order.sampleTypeId,'sampleTypes')}}</p>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Código de muestra</mat-label><input matInput name="sampleCode" [(ngModel)]="sample.code" maxlength="80" required></mat-form-field>
+            <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local de recolección</mat-label><input matInput type="datetime-local" step="0.001" name="collectedAt" [(ngModel)]="sample.collectedLocal" required></mat-form-field>
+          </div>
+          <mat-form-field appearance="outline"><mat-label>Observaciones de muestra</mat-label><textarea matInput name="sampleNotes" [(ngModel)]="sample.notes" maxlength="4000"></textarea></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||sampleForm.invalid">Registrar recolección</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+
+  @if(selected.canProcess&&(selected.order.state==='PROCESSING'||selected.order.state==='COMPLETED')){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Registrar resultados</h2>
+      @if(selected.results.length){<button mat-button type="button" [disabled]="busy" (click)="copyResults()">Copiar valores de la versión vigente para corregir</button>}
+      <form #resultForm="ngForm" (ngSubmit)="saveResult(resultForm)">
+        <fieldset [disabled]="busy"><legend>Valores informados por el laboratorio</legend>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local de medición o informe</mat-label><input matInput type="datetime-local" step="0.001" name="observedAt" [(ngModel)]="result.observedLocal" required></mat-form-field>
+          @for(value of values;track value.testId){
+            <section class="entry"><h3>{{testName(value.testId)}}</h3>
+              <div class="grid">
+                <mat-form-field appearance="outline"><mat-label>Valor informado</mat-label><input matInput [name]="'value_'+value.testId" [(ngModel)]="value.value" maxlength="1000" required></mat-form-field>
+                <mat-form-field appearance="outline"><mat-label>Unidad, si corresponde</mat-label><input matInput [name]="'unit_'+value.testId" [(ngModel)]="value.unit" maxlength="80" [required]="!!referenceFor(value.testId)?.unit"></mat-form-field>
+              </div>
+              @if(referenceFor(value.testId);as reference){
+                <p>Referencia configurada · Versión {{reference.version}} · {{reference.unit}}</p>
+                <p>Límite inferior {{reference.lower??'Sin configurar'}} · Límite superior {{reference.upper??'Sin configurar'}}</p>
+                @if(reference.text){<p class="note">{{reference.text}}</p>}
+              }@else{<p>Sin referencia configurada para esta combinación.</p>}
+            </section>
+          }
+          <mat-form-field appearance="outline"><mat-label>Observaciones del informe</mat-label><textarea matInput name="resultNotes" [(ngModel)]="result.notes" maxlength="4000"></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Motivo de corrección</mat-label><input matInput name="correctionReason" [(ngModel)]="result.correctionReason" maxlength="255" [required]="selected.results.length>0"></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||resultForm.invalid">Conservar versión de resultados</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Muestras registradas</h2>
+    @for(entry of selected.samples;track entry.id){
+      <article class="entry"><h3>{{entry.code}} · {{entry.type}}</h3><p>{{entry.collectedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{entry.actor}}</p>
+        <p class="note">{{entry.notes}}</p><small>Registrada {{entry.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</small></article>
+    }@empty{<p>Sin muestras registradas.</p>}
+    <h2>Resultados e historial de versiones</h2>
+    @for(entry of selected.results;track entry.id;let first=$first){
+      <article class="entry"><h3>Versión {{entry.version}} {{first?'· Vigente':'· Histórica'}}</h3>
+        <p>Informe {{entry.observedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{entry.actor}}</p>
+        @if(entry.correctionReason){<p>Corrección {{entry.correctionReason}}</p>}
+        @for(value of entry.values;track value.testId){
+          <section class="value"><h4>{{value.test}}</h4><p class="raw-value">{{value.value}} {{value.unit}}</p>
+            @if(value.reference;as reference){
+              <p>Referencia conservada · Versión {{reference.version}} · {{reference.unit}}</p>
+              <p>Límite inferior {{reference.lower??'Sin configurar'}} · Límite superior {{reference.upper??'Sin configurar'}}</p>
+              @if(reference.text){<p class="note">{{reference.text}}</p>}
+            }@else{<p>Referencia no configurada al registrar esta versión.</p>}
+          </section>
+        }
+        @if(entry.notes){<p class="note">{{entry.notes}}</p>}
+        @if(entry.review;as review){
+          <p><strong>{{decisions[review.decision]}}</strong> · {{review.veterinarian}} · {{review.reviewedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p>
+          <p class="note">{{review.comment}}</p>
+        }@else{<p>Revisión veterinaria pendiente para esta versión.</p>}
+        <small>Registro {{entry.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</small>
+      </article>
+    }@empty{<p>Sin resultados registrados.</p>}
+  </mat-card-content></mat-card>
+
+  @if(selected.canReview){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Revisión veterinaria de la versión vigente</h2>
+      <form #reviewForm="ngForm" (ngSubmit)="saveReview(reviewForm)">
+        <mat-form-field appearance="outline"><mat-label>Decisión del veterinario</mat-label><select matNativeControl name="reviewDecision" [(ngModel)]="review.decision" required>
+          <option value="">Selecciona una decisión</option><option value="ACCEPTED">Validado por el veterinario</option>
+          <option value="REQUIRES_CORRECTION">Requiere corrección del informe</option>
+        </select></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Comentario profesional</mat-label><textarea matInput name="reviewComment" [(ngModel)]="review.comment" maxlength="4000" required></textarea></mat-form-field>
+        <button mat-flat-button [disabled]="busy||reviewForm.invalid">Registrar revisión veterinaria</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Adjuntos de laboratorio</h2>
+    @if(selected.canAttach){
+      <label>PDF, PNG o JPEG de hasta 2 MiB <input type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="pick($event)"></label>
+      @if(file){<p>{{file.name}}</p>}
+      <button mat-stroked-button type="button" [disabled]="busy||!file" (click)="attach()">Adjuntar documento protegido</button>
+    }
+    <ul>@for(document of selected.documents;track document.id){
+      <li><button mat-button type="button" [disabled]="busy" (click)="download(document.id,document.name)">{{document.name}}</button>
+        <p>{{document.actor}} · {{document.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{document.size}} bytes</p></li>
+    }@empty{<li>Sin documentos adjuntos.</li>}</ul>
+    <h2>Trazabilidad del estudio</h2>
+    @for(event of selected.events;track event.id){
+      <article class="entry"><h3>{{events[event.type]}}</h3><p>{{event.actor}} · {{event.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p>
+        <p class="note">{{event.detail}}</p></article>
+    }
+  </mat-card-content></mat-card>
+}
+
+@if(canConfigure()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Catálogos de laboratorio</h2>
+    <form #nameForm="ngForm" (ngSubmit)="saveName(nameForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Catálogo</mat-label><select matNativeControl name="catalogKind" [(ngModel)]="name.kind">
+          <option value="LABORATORY">Laboratorios</option><option value="METHOD">Métodos</option><option value="SAMPLE_TYPE">Tipos de muestras</option>
+        </select></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput name="catalogName" [(ngModel)]="name.name" maxlength="160" required></mat-form-field>
+      </div>
+      <button mat-stroked-button [disabled]="busy||nameForm.invalid">Agregar al catálogo</button>
+    </form>
+    <div class="grid">
+      <section><h3>Laboratorios</h3><ul>@for(option of context?.laboratories;track option.id){<li>{{option.name}}</li>}</ul></section>
+      <section><h3>Métodos</h3><ul>@for(option of context?.methods;track option.id){<li>{{option.name}}</li>}</ul></section>
+      <section><h3>Tipos de muestras</h3><ul>@for(option of context?.sampleTypes;track option.id){<li>{{option.name}}</li>}</ul></section>
+    </div>
+    <h2>Catálogo de estudios</h2>
+    <form #studyForm="ngForm" (ngSubmit)="saveStudy(studyForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Código del estudio</mat-label><input matInput name="studyCode" [(ngModel)]="study.code" pattern="[A-Z0-9][A-Z0-9_-]{0,39}" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Nombre del estudio</mat-label><input matInput name="studyName" [(ngModel)]="study.name" maxlength="160" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Tipo de muestra requerido</mat-label><select matNativeControl name="studySampleType" [(ngModel)]="study.sampleTypeId" required>
+          <option value="">Selecciona un tipo</option>@for(option of context?.sampleTypes;track option.id){<option [value]="option.id">{{option.name}}</option>}
+        </select></mat-form-field>
+      </div><button mat-stroked-button [disabled]="busy||studyForm.invalid">Agregar estudio</button>
+    </form>
+    <h3>Pruebas incluidas en cada estudio</h3>
+    <form #testForm="ngForm" (ngSubmit)="saveTest(testForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Estudio de la prueba</mat-label><select matNativeControl name="testStudy" [(ngModel)]="test.studyId" required>
+          <option value="">Selecciona un estudio</option>@for(option of context?.studies;track option.id){<option [value]="option.id">{{option.name}}</option>}
+        </select></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Código de prueba</mat-label><input matInput name="testCode" [(ngModel)]="test.code" pattern="[A-Z0-9][A-Z0-9_-]{0,39}" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Nombre de prueba</mat-label><input matInput name="testName" [(ngModel)]="test.name" maxlength="160" required></mat-form-field>
+      </div><button mat-stroked-button [disabled]="busy||testForm.invalid">Agregar prueba</button>
+    </form>
+    <ul>@for(study of context?.studies;track study.id){
+      <li><strong>{{study.name}} · {{study.code}}</strong> · {{nameOf(study.sampleTypeId,'sampleTypes')}}
+        <ul>@for(test of context?.tests;track test.id){@if(test.studyId===study.id){<li>{{test.name}} · {{test.code}}</li>}}</ul>
+      </li>
+    }</ul>
+  </mat-card-content></mat-card>
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Referencias configurables</h2>
+    <form #referenceForm="ngForm" (ngSubmit)="saveReference(referenceForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Prueba</mat-label><select matNativeControl name="refTest" [(ngModel)]="reference.testId" (ngModelChange)="referenceKeyChanged()" required>
+          <option value="">Selecciona una prueba</option>@for(test of context?.tests;track test.id){<option [value]="test.id">{{studyName(test.studyId)}} · {{test.name}} · {{test.code}}</option>}
+        </select></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Especie</mat-label><select matNativeControl name="refSpecies" [(ngModel)]="reference.speciesId" (ngModelChange)="referenceKeyChanged()" required>
+          <option value="">Selecciona una especie</option>@for(option of context?.species;track option.id){<option [value]="option.id">{{option.name}}</option>}
+        </select></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Método</mat-label><select matNativeControl name="refMethod" [(ngModel)]="reference.methodId" (ngModelChange)="referenceKeyChanged()" required>
+          <option value="">Selecciona un método</option>@for(option of context?.methods;track option.id){<option [value]="option.id">{{option.name}}</option>}
+        </select></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Laboratorio</mat-label><select matNativeControl name="refLab" [(ngModel)]="reference.laboratoryId" (ngModelChange)="referenceKeyChanged()" required>
+          <option value="">Selecciona un laboratorio</option>@for(option of context?.laboratories;track option.id){<option [value]="option.id">{{option.name}}</option>}
+        </select></mat-form-field>
+      </div>
+      @if(currentReference();as current){<p>Versión vigente {{current.version}}</p><button mat-button type="button" (click)="copyReference()">Copiar configuración vigente</button>}
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Unidad</mat-label><input matInput name="refUnit" [(ngModel)]="reference.unit" maxlength="80"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Límite inferior opcional</mat-label><input matInput name="refLower" [(ngModel)]="reference.lower" pattern="-?[0-9]{1,14}(\.[0-9]{1,6})?" maxlength="22"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Límite superior opcional</mat-label><input matInput name="refUpper" [(ngModel)]="reference.upper" pattern="-?[0-9]{1,14}(\.[0-9]{1,6})?" maxlength="22"></mat-form-field>
+      </div>
+      <mat-form-field appearance="outline"><mat-label>Referencia textual o especificaciones</mat-label><textarea matInput name="refText" [(ngModel)]="reference.text" maxlength="1000"></textarea></mat-form-field>
+      <button mat-flat-button [disabled]="busy||referenceForm.invalid">Conservar nueva versión de referencia</button>
+    </form>
+  </mat-card-content></mat-card>
+}

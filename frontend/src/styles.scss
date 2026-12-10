@@ -1,0 +1,40 @@
+@use '@angular/material' as mat;
+@use './styles/tokens';
+@use '@fontsource-variable/inter';
+
+html {
+  color-scheme: light;
+  @include mat.theme((color: mat.$cyan-palette, typography: 'Inter Variable', density: 0));
+  @include mat.theme-overrides((
+    primary: #006b60,
+    on-primary: #fff,
+    surface: #fff,
+    on-surface: #14253b,
+  ));
+}
+
+body {
+  margin: 0;
+  background: var(--vet-canvas);
+  color: var(--vet-ink);
+  font: 400 1rem/1.5 'Inter Variable', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+:focus-visible {
+  outline: 2px solid var(--vet-focus);
+  outline-offset: 2px;
+}
+
+h1, h2, p { margin: 0; }
+h1 { font-size: 1.75rem; line-height: 2.25rem; font-weight: 700; }
+h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 650; }
+
+@media print {
+  body:has(.report) {
+    mat-sidenav, mat-toolbar, .skip-link { display: none !important; }
+    mat-sidenav-content { margin-left: 0 !important; overflow: visible !important; }
+    mat-sidenav-container, main { height: auto !important; overflow: visible !important; }
+  }
+}

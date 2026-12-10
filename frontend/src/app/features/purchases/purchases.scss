@@ -1,0 +1,8 @@
+@use '../hospitalization/hospitalization';
+form{margin-block:1rem}
+li{margin-block:.75rem}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:start;padding:.75rem;border-bottom:1px solid var(--mat-sys-outline-variant)}
+.table-scroll{overflow:auto}
+code{overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}

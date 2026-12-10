@@ -1,0 +1,190 @@
+<header class="heading">
+  <h1>Usuarios y permisos</h1>
+  <p>Administra las cuentas y los accesos del personal.</p>
+</header>
+@if (busy()) { <p role="status">Procesando…</p> }
+@if (message()) { <p class="feedback" role="status">{{ message() }}</p> }
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+@if (account(); as selected) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      <h2>{{ selected === 'new' ? 'Crear usuario' : 'Editar usuario' }}</h2>
+      <form [formGroup]="accountForm" (ngSubmit)="saveAccount()">
+        <div class="fields">
+          <mat-form-field appearance="outline"><mat-label>Usuario</mat-label>
+            <input matInput formControlName="login" autocomplete="off" required />
+            <mat-error>Usa entre 1 y 80 caracteres.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Nombre</mat-label>
+            <input matInput formControlName="name" required />
+            <mat-error>Usa entre 1 y 255 caracteres.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>{{ selected === 'new' ? 'Contraseña inicial' : 'Nueva contraseña (opcional)' }}</mat-label>
+            <input matInput type="password" formControlName="password" autocomplete="new-password" />
+            <mat-error>Usa al menos 12 caracteres y hasta 72 bytes.</mat-error>
+          </mat-form-field>
+        </div>
+        <div class="actions">
+          <button mat-flat-button type="submit" [disabled]="busy() || accountForm.invalid">Guardar usuario</button>
+          <button mat-button type="button" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+        </div>
+      </form>
+    </mat-card-content>
+  </mat-card>
+}
+
+@if (assignment(); as selected) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      <h2>{{ selected.kind === 'roles' ? 'Asignar roles al usuario' : 'Asignar permisos al rol' }}</h2>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ selected.kind === 'roles' ? 'Roles' : 'Permisos' }}</mat-label>
+        <mat-select multiple [value]="selected.ids" (selectionChange)="choose($event.value)">
+          @for (option of selected.kind === 'roles' ? roles() : permissions(); track option.id) {
+            <mat-option [value]="option.id" [disabled]="option.code === 'ADMIN' && !canManageAdmin()">{{ option.code }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <div class="actions">
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="saveAssignment()">Guardar asignación</button>
+        <button mat-button type="button" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+}
+
+@if (catalog(); as selected) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      <h2>{{ selected.entry ? 'Editar' : 'Crear' }} {{ selected.kind === 'roles' ? 'rol' : 'permiso' }}</h2>
+      <form (submit)="$event.preventDefault(); saveCatalog()">
+        <mat-form-field appearance="outline">
+          <mat-label>Código</mat-label><input matInput [formControl]="code" required />
+          <mat-error>Usa mayúsculas, números o guion bajo. Empieza con una letra.</mat-error>
+        </mat-form-field>
+        <div class="actions">
+          <button mat-flat-button type="submit" [disabled]="busy() || code.invalid">Guardar código</button>
+          <button mat-button type="button" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+        </div>
+      </form>
+    </mat-card-content>
+  </mat-card>
+}
+
+@if (confirmation(); as selected) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      @if (selected.kind === 'status') {
+        <h2>{{ selected.user.active ? 'Desactivar' : 'Activar' }} cuenta</h2>
+        <p>Usuario: {{ selected.user.login }}.</p>
+        @if (selected.user.active) { <p>Se revocarán sus sesiones activas.</p> }
+      } @else {
+        <h2>Eliminar {{ selected.kind === 'roles' ? 'rol' : 'permiso' }}</h2>
+        <p>Confirma la eliminación de {{ selected.entry.code }}.</p>
+      }
+      <div class="actions">
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="confirm()">Confirmar</button>
+        <button mat-button type="button" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+}
+
+@if (can('USERS_READ')) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      <div class="section-heading"><h2 id="user-list-title">Usuarios</h2>
+        @if (can('USERS_WRITE')) {
+          <button mat-flat-button type="button" [disabled]="busy()" (click)="editAccount('new')">Crear usuario</button>
+        }
+      </div>
+      @if (users().length) {
+        <div class="table-region" role="region" aria-labelledby="user-list-title" tabindex="0">
+          <table aria-labelledby="user-list-title">
+            <thead><tr><th scope="col">Cuenta</th><th scope="col">Roles</th><th scope="col">Estado</th>
+              <th scope="col">Acciones</th></tr></thead>
+            <tbody>
+              @for (user of users(); track user.id) {
+                <tr>
+                  <th scope="row">{{ user.name }}<small>{{ user.login }}</small></th>
+                  <td>{{ roleNames(user) }}</td>
+                  <td><vet-status-label [tone]="user.active ? 'success' : 'neutral'">{{ user.active ? 'Activa' : 'Inactiva' }}</vet-status-label></td>
+                  <td><div class="actions">
+                    @if (can('USERS_WRITE') && canManage(user)) {
+                      <button mat-button type="button" [disabled]="busy()" [attr.aria-label]="'Editar a ' + user.login"
+                        (click)="editAccount(user)">Editar</button>
+                      <button mat-button type="button" [disabled]="busy()"
+                        (click)="cancel(); confirmation.set({ kind: 'status', user })">{{ user.active ? 'Desactivar' : 'Activar' }}</button>
+                    }
+                    @if (can('USERS_ASSIGN') && can('ROLES_READ') && canManage(user)) {
+                      <button mat-button type="button" [disabled]="busy()" (click)="editAssignment('roles', user.id, user.roleIds)">Asignar roles</button>
+                    }
+                  </div></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!busy()) { <p>No hay usuarios en esta página.</p> }
+      <div class="actions pagination">
+        <button mat-button type="button" [disabled]="busy() || page() === 0" (click)="goTo(page() - 1)">Anterior</button>
+        <span>Página {{ page() + 1 }}</span>
+        <button mat-button type="button" [disabled]="busy() || !hasNext()" (click)="goTo(page() + 1)">Siguiente</button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+}
+
+<div class="catalogs">
+  @if (can('ROLES_READ')) {
+    <mat-card appearance="outlined" class="panel">
+      <mat-card-content>
+        <div class="section-heading"><h2>Roles</h2>
+          @if (can('ROLES_WRITE')) {
+            <button mat-flat-button type="button" [disabled]="busy()" (click)="editCatalog('roles')">Crear rol</button>
+          }
+        </div>
+        <ul>
+          @for (role of roles(); track role.id) {
+            <li><strong>{{ role.code }}</strong>
+              <small>{{ role.permissionIds.length }} permisos</small>
+              <div class="actions">
+                @if (!role.fixedPermissions && can('ROLES_ASSIGN') && can('PERMISSIONS_READ')) {
+                  <button mat-button type="button" [disabled]="busy()" (click)="editAssignment('permissions', role.id, role.permissionIds)">Asignar permisos</button>
+                }
+                @if (!role.reserved && can('ROLES_WRITE')) {
+                  <button mat-button type="button" [disabled]="busy()" (click)="editCatalog('roles', role)">Editar</button>
+                  <button mat-button type="button" [disabled]="busy()" (click)="cancel(); confirmation.set({ kind: 'roles', entry: role })">Eliminar</button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </mat-card-content>
+    </mat-card>
+  }
+  @if (can('PERMISSIONS_READ')) {
+    <mat-card appearance="outlined" class="panel">
+      <mat-card-content>
+        <div class="section-heading"><h2>Permisos</h2>
+          @if (can('PERMISSIONS_WRITE')) {
+            <button mat-flat-button type="button" [disabled]="busy()" (click)="editCatalog('permissions')">Crear permiso</button>
+          }
+        </div>
+        <ul>
+          @for (permission of permissions(); track permission.id) {
+            <li><strong>{{ permission.code }}</strong>
+              @if (!permission.reserved && can('PERMISSIONS_WRITE')) {
+                <div class="actions">
+                  <button mat-button type="button" [disabled]="busy()" (click)="editCatalog('permissions', permission)">Editar</button>
+                  <button mat-button type="button" [disabled]="busy()" (click)="cancel(); confirmation.set({ kind: 'permissions', entry: permission })">Eliminar</button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </mat-card-content>
+    </mat-card>
+  }
+</div>

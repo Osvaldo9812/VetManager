@@ -1,0 +1,23 @@
+import {test as base,expect,APIRequestContext,Page} from '@playwright/test';import fs from 'node:fs';import {randomUUID} from 'node:crypto';
+export const bootstrap=JSON.parse(fs.readFileSync(process.env['VET_E2E_BOOTSTRAP']!,'utf8'));
+export const unique=(prefix:string)=>prefix+'-'+randomUUID().slice(0,8);
+export const day=()=>{const d=new Date();d.setDate(d.getDate()+2);return d.toLocaleDateString('en-CA',{timeZone:'America/Mexico_City'});};
+export class Data {
+ token='';constructor(readonly client:APIRequestContext,readonly account:any){}
+ async init(){const csrf=await (await this.client.get('/api/v1/auth/csrf')).json();const result=await this.client.post('/api/v1/auth/login',{headers:{'X-XSRF-TOKEN':csrf.token},data:{login:this.account.login,password:this.account.password}});expect(result.status()).toBe(200);this.token=(await result.json()).accessToken;}
+ async request(method:string,path:string,data?:any,expected?:number){const response=await this.client.fetch('/api/v1'+path,{method,headers:{Authorization:'Bearer '+this.token,'X-Branch-Id':'1'},...(data===undefined?{}:{data})});if(expected!==undefined)expect(response.status(),method+' '+path).toBe(expected);else expect(response.ok(),method+' '+path+' status '+response.status()).toBeTruthy();return response;}
+ async get(path:string){return (await this.request('GET',path)).json();}async post(path:string,data:any,status?:number){const response=await this.request('POST',path,data,status);const body=await response.text();return body?JSON.parse(body):{};}async put(path:string,data:any){const response=await this.request('PUT',path,data);const body=await response.text();return body?JSON.parse(body):{};}
+ async patient(){const owner=await this.post('/owners',{firstName:unique('Persona ficticia'),lastName:'E2E'});const species=(await this.get('/pets/species')).find((x:any)=>x.name==='Perro');const pet=await this.post('/pets',{name:unique('Paciente ficticio'),speciesId:species.id,sex:'UNKNOWN',birthPrecision:'DESCONOCIDA',ownerId:owner.id});return {owner,pet:pet.pet??pet,species};}
+ async visit(){const patient=await this.patient();const visit=await this.post('/consultations',{petId:patient.pet.id,vetId:this.account.vetId,reason:unique('Atención sintética')});return {...patient,visit};}
+ async product(quantity='5',price='10'){const product=await this.post('/inventory/products',{sku:unique('E2E').toUpperCase(),name:unique('Producto ficticio'),unit:'unidad',minimum:'0',lotControlled:true,requiresPrescription:false,active:true,version:0,reason:'Fixture aislado'});const batch=await this.post('/inventory/batches',{productId:product.id,code:unique('LOTE'),expiresAt:day()});if(quantity!=='0')await this.post('/inventory/entries',{operationId:randomUUID(),productId:product.id,batchId:batch.id,quantity,reason:'Entrada sintética'});await this.put('/sales/products/'+product.id+'/price',{price,expectedVersion:0,reason:'Tarifa sintética'});return {product,batch};}
+ async register(){return this.post('/cash/registers',{name:unique('Caja ficticia'),active:true,expectedVersion:0,reason:'Fixture aislado'});}
+ async openCash(){const register=await this.register();return this.post('/cash/sessions',{operationId:randomUUID(),registerId:register.id,opening:'0'});}
+ async sale(){const stock=await this.product();const session=await this.openCash();const sale=await this.post('/sales',{operationId:randomUUID(),expectedVersion:0,reason:'Venta sintética',items:[{kind:'PRODUCT',catalogId:stock.product.id,quantity:'1',discount:'0'}]});return {...stock,session,sale};}
+}
+export async function login(page:Page,account:any){await page.goto('/login');await page.getByLabel('Usuario',{exact:true}).fill(account.login);await page.getByLabel('Contraseña',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await expect(page).toHaveURL(/\/inicio$/);}
+export const test=base.extend<{data:Data,account:any}>({
+ account:async({},use,info)=>{const index=Number(info.title.slice(0,2))-1;if(!Number.isInteger(index)||index<0||index>15)throw Error('Every case needs its own numbered synthetic account');await use(bootstrap.accounts[index]);},
+ data:async({playwright,account},use)=>{const client=await playwright.request.newContext({baseURL:bootstrap.baseURL,ignoreHTTPSErrors:true});const data=new Data(client,account);await data.init();await use(data);await client.dispose();},
+ page:async({page},use)=>{await page.route('**/*',route=>{const url=route.request().url();return url.startsWith(bootstrap.baseURL+'/')||url.startsWith('data:')||url.startsWith('blob:')?route.continue():route.abort('blockedbyclient');});await use(page);}
+});
+export {expect};

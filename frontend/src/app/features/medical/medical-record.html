@@ -1,0 +1,96 @@
+<a mat-button [routerLink]="['/mascotas', pet]">Volver a la ficha</a>
+@if (canConsult()) { <a mat-button routerLink="/consultas" [queryParams]="{ mascota: pet }">Historial de consultas</a> }
+@if (canPrevent()) { <a mat-button routerLink="/prevencion" [queryParams]="{ mascota: pet }">Reporte preventivo</a> }
+@if (canPrescribe()) { <a mat-button routerLink="/recetas" [queryParams]="{ mascota: pet }">Recetas anteriores</a> }
+@if (canHospitalize()) { <a mat-button routerLink="/hospitalizacion" [queryParams]="{ mascota: pet }">Historial de hospitalizaciones</a> }
+@if (canOperate()) { <a mat-button routerLink="/cirugias" [queryParams]="{ mascota: pet }">Historial quirúrgico</a> }
+@if (canOrderStudy()) { <a mat-button routerLink="/laboratorio" [queryParams]="{ mascota: pet }">Historial de estudios</a> }
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+<p aria-live="polite">{{ busy() ? 'Procesando…' : status() }}</p>
+@if (record(); as data) {
+  <header class="heading">
+    <div><h1>Expediente clínico</h1><p>{{ data.patient }}</p></div>
+    @if (canWrite()) { <button mat-flat-button type="button" (click)="open()">Nuevo registro</button> }
+  </header>
+  <mat-card appearance="outlined">
+    <mat-card-content>
+      <h2>Resumen clínico</h2>
+      @if (data.archived) { <p>Paciente archivado. Expediente de solo lectura.</p> }
+      <dl><dt>Alergias de la ficha</dt><dd>{{ data.allergies || 'Sin información registrada' }}</dd>
+        <dt>Enfermedades crónicas</dt><dd>{{ data.chronicConditions || 'Sin información registrada' }}</dd></dl>
+    </mat-card-content>
+  </mat-card>
+  @if (editor() && canWrite()) {
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>{{ correcting() ? 'Corregir registro' : 'Nuevo registro' }}</h2>
+      <form [formGroup]="form" (ngSubmit)="save()">
+        @if (!correcting()) {
+          <mat-form-field appearance="outline"><mat-label>Categoría</mat-label>
+            <select matNativeControl formControlName="kind">
+              @for (kind of kinds | keyvalue; track kind.key) { <option [value]="kind.key">{{ kind.value }}</option> }
+            </select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local</mat-label>
+            <input matInput type="datetime-local" formControlName="date"><mat-hint>Vacío usa el momento actual</mat-hint>
+          </mat-form-field>
+        }
+        <mat-form-field appearance="outline"><mat-label>Título</mat-label><input matInput formControlName="title" required maxlength="120"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Detalle clínico</mat-label><textarea matInput formControlName="content" required maxlength="4000"></textarea></mat-form-field>
+        @if (correcting()) {
+          <mat-form-field appearance="outline"><mat-label>Motivo de la corrección</mat-label>
+            <input matInput formControlName="reason" required maxlength="255">
+          </mat-form-field>
+        }
+        <div class="actions"><button mat-flat-button [disabled]="busy()">Guardar registro</button>
+          <button mat-button type="button" (click)="editor.set(false)">Cerrar editor</button></div>
+      </form>
+    </mat-card-content></mat-card>
+  }
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Antecedentes, diagnósticos, tratamientos y alergias</h2>
+    <ul>
+      @for (entry of data.history; track entry.id) {
+        <li><strong>{{ kinds[entry.kind] }} · {{ entry.title }}</strong>
+          <p class="note">{{ entry.content }}</p>
+          <p>{{ entry.veterinarian }} · {{ entry.occurredAt | date:'dd/MM/yyyy HH:mm' }}</p>
+          @if (entry.superseded) { <p>Versión corregida</p> }
+          @if (entry.corrects) { <p>Corrige #{{ entry.corrects }} · {{ entry.correctionReason }} · {{ entry.recordedAt | date:'dd/MM/yyyy HH:mm' }}</p> }
+          @if (!entry.superseded && canWrite()) { <button mat-button type="button" (click)="open(entry)">Corregir</button> }
+        </li>
+      } @empty { <li>Sin registros clínicos.</li> }
+    </ul>
+  </mat-card-content></mat-card>
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Línea de tiempo médica</h2>
+    <mat-form-field appearance="outline"><mat-label>Tipo de evento</mat-label>
+      <select matNativeControl [value]="selected()" (change)="selected.set($any($event.target).value)">
+        <option value="ALL">Todos</option>
+        @for (event of eventTypes | keyvalue; track event.key) { <option [value]="event.key">{{ event.value }}</option> }
+      </select>
+    </mat-form-field>
+    <ol>
+      @for (event of timeline(); track $index) {
+        <li><strong>{{ eventTypes[event.type] }} · {{ event.title }}</strong>
+          <p>{{ event.occurredAt | date:'dd/MM/yyyy HH:mm' }} · {{ event.author }}</p>
+          @if (event.detail) { <p class="note">{{ event.detail }}</p> }
+        </li>
+      } @empty { <li>No hay eventos visibles para este filtro.</li> }
+    </ol>
+  </mat-card-content></mat-card>
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Documentos adjuntos</h2>
+    @if (canWrite()) {
+      <div class="actions">
+        <label>PDF, PNG o JPEG, hasta 2 MiB <input type="file" accept=".pdf,.png,.jpeg,.jpg" (change)="pick($event)"></label>
+        <button mat-flat-button type="button" [disabled]="!file() || busy()" (click)="upload()">Adjuntar</button>
+      </div>
+      @if (file(); as pending) { <p>{{ pending.name }}</p> }
+    }
+    <ul>
+      @for (document of data.attachments; track document.id) {
+        <li><button mat-button type="button" (click)="download(document)">{{ document.name }}</button>
+          <p>{{ document.veterinarian }} · {{ document.recordedAt | date:'dd/MM/yyyy HH:mm' }} · {{ document.size }} bytes</p></li>
+      } @empty { <li>Sin documentos adjuntos.</li> }
+    </ul>
+  </mat-card-content></mat-card>
+}

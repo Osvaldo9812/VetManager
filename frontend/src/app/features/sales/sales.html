@@ -1,0 +1,93 @@
+<header class="no-print"><h1>Punto de venta</h1><p>Productos, servicios y cobros con inventario transaccional</p></header>
+@if(error){<p class="error no-print" role="alert">{{error}}</p>}<p class="no-print" aria-live="polite">{{busy?'Procesando…':notice}}</p>
+<mat-card appearance="outlined" class="no-print"><mat-card-content>
+ <div class="heading"><h2>Catálogo</h2><div class="actions">@if(can('SALE_WRITE')){<button mat-flat-button [disabled]="busy" (click)="start()">Nueva venta</button>}<a mat-button routerLink="/caja">Ir a caja</a></div></div>
+ <p>Moneda {{context?.currency}} · {{context?.current?'Turno abierto #'+context?.current?.id:'Abre tu turno en Caja para cobrar'}}</p>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar producto o servicio</mat-label><input matInput [(ngModel)]="catalogQuery" maxlength="120" (keyup.enter)="searchCatalog()"></mat-form-field><button mat-button (click)="searchCatalog()">Buscar catálogo</button></div>
+ <p>Hasta 50 coincidencias por catálogo. Refina la búsqueda si hace falta.</p>
+ <div class="patient-grid">
+ @for(p of context?.products??[];track p.id){<article class="patient"><h3>{{p.name}}</h3><p>{{p.sku}} · {{p.unit}} · {{p.price??'Sin precio'}} {{context?.currency}}</p>@if(p.requiresPrescription){<p>Requiere verificación de receta y paciente</p>}
+ <div class="actions">@if(can('SALE_WRITE')){<button mat-stroked-button [disabled]="busy||p.price===null" (click)="add('PRODUCT',p.id)">Agregar {{p.name}}</button>}@if(can('SALE_CONFIG')){<button mat-button [disabled]="busy" (click)="configurePrice(p)">Configurar precio de {{p.name}}</button>}</div></article>}
+ @for(s of context?.services??[];track s.id){<article class="patient"><h3>{{s.name}}</h3><p>Servicio · {{s.code}} · {{s.price}} {{context?.currency}} · {{s.active?'Activo':'Inactivo'}}</p><div class="actions">@if(can('SALE_WRITE')&&s.active){<button mat-stroked-button [disabled]="busy" (click)="add('SERVICE',s.id)">Agregar {{s.name}}</button>}@if(can('SALE_CONFIG')){<button mat-button [disabled]="busy" (click)="configureService(s)">Editar servicio {{s.name}}</button>}</div></article>}
+ </div>
+ @if(can('SALE_CONFIG')){
+ @if(priceProduct){<form #priceForm="ngForm" (ngSubmit)="savePrice(priceForm)"><fieldset [disabled]="busy"><legend>Precio de producto #{{priceProduct}}</legend><div class="grid"><mat-form-field appearance="outline"><mat-label>Precio por unidad base</mat-label><input matInput name="price" [(ngModel)]="priceValue" [pattern]="moneyPattern" maxlength="15" required vetDecimal="amount"><mat-error>Usa un importe no negativo y hasta dos decimales.</mat-error></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo de precio</mat-label><input matInput name="priceReason" [(ngModel)]="priceReason" maxlength="255" required></mat-form-field></div></fieldset><button mat-flat-button [disabled]="busy||priceForm.invalid">Guardar precio</button></form>}
+ <button mat-button [disabled]="busy" (click)="configureService(null)">Nuevo servicio</button>
+ @if(serviceEditing){<form #serviceForm="ngForm" (ngSubmit)="saveService(serviceForm)"><fieldset [disabled]="busy"><legend>Catálogo de servicios</legend><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Código</mat-label><input matInput name="serviceCode" [(ngModel)]="service.code" pattern="[A-Z0-9][A-Z0-9_-]{0,79}" maxlength="80" [readonly]="!!serviceId" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Nombre de servicio</mat-label><input matInput name="serviceName" [(ngModel)]="service.name" maxlength="160" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Precio de servicio</mat-label><input matInput name="servicePrice" [(ngModel)]="service.price" [pattern]="moneyPattern" maxlength="15" required vetDecimal="amount"><mat-error>Usa un importe no negativo y hasta dos decimales.</mat-error></mat-form-field></div>
+ <label><input type="checkbox" name="serviceActive" [(ngModel)]="service.active"> Servicio activo</label><mat-form-field appearance="outline"><mat-label>Motivo de configuración</mat-label><input matInput name="serviceReason" [(ngModel)]="service.reason" maxlength="255" required></mat-form-field>
+ </fieldset><button mat-flat-button [disabled]="busy||serviceForm.invalid">Guardar servicio</button></form>}
+ }
+</mat-card-content></mat-card>
+
+@if(editing&&can('SALE_WRITE')){
+<mat-card appearance="outlined" class="no-print"><mat-card-content><h2>Carrito {{editId?'· Venta #'+editId:''}}</h2><p>Guarda para obtener el total calculado por el servidor. No se reserva ni descuenta stock hasta cobrar.</p>
+ <form #cartForm="ngForm" (ngSubmit)="save(cartForm)"><fieldset [disabled]="busy"><legend>Cliente y líneas</legend>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar propietario por nombre</mat-label><input matInput name="customerQuery" [(ngModel)]="customerQuery" maxlength="120"></mat-form-field><button mat-button type="button" (click)="searchCustomers()">Buscar propietario</button></div>
+ <div class="grid"><mat-form-field appearance="outline"><mat-label>Propietario responsable</mat-label><select matNativeControl name="owner" [(ngModel)]="ownerId" (ngModelChange)="ownerChanged()"><option value="">Cliente de mostrador</option>@if(ownerId&&!customers.length){<option [value]="ownerId">Propietario #{{ownerId}}</option>}@for(c of customers;track c.id){<option [value]="c.id">{{c.name}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Mascota</mat-label><select matNativeControl name="pet" [(ngModel)]="petId" (ngModelChange)="saveKey=uuid()" [disabled]="!ownerId"><option value="">Sin paciente asociado</option>@for(p of pets;track p.id){<option [value]="p.id">{{p.name}}</option>}</select></mat-form-field></div>
+ @for(item of cart;track $index;let i=$index){<article class="entry"><h3>{{itemName(item)}}</h3><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Cantidad en unidad base</mat-label><input matInput [name]="'qty_'+i" [(ngModel)]="item.quantity" (ngModelChange)="saveKey=uuid()" [pattern]="quantityPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Descuento monetario de la línea</mat-label><input matInput [name]="'discount_'+i" [(ngModel)]="item.discount" (ngModelChange)="saveKey=uuid()" [pattern]="moneyPattern" maxlength="15" [readonly]="!can('SALE_DISCOUNT')" required vetDecimal="amount"><mat-error>Usa un importe no negativo y hasta dos decimales.</mat-error></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Motivo del descuento</mat-label><input matInput [name]="'discountReason_'+i" [(ngModel)]="item.discountReason" (ngModelChange)="saveKey=uuid()" maxlength="255" [readonly]="!can('SALE_DISCOUNT')"></mat-form-field>
+ </div>
+ @if(item.kind==='PRODUCT'){<div class="grid"><mat-form-field appearance="outline"><mat-label>Referencia de receta, cuando corresponda</mat-label><input matInput [name]="'rx_'+i" [(ngModel)]="item.prescriptionReference" (ngModelChange)="saveKey=uuid()" maxlength="120"></mat-form-field>
+ <label><input type="checkbox" [name]="'rxChecked_'+i" [(ngModel)]="item.prescriptionChecked" (ngModelChange)="saveKey=uuid()"> Receta revisada manualmente para este producto y paciente</label></div>}
+ <button mat-button type="button" (click)="remove(i)">Retirar {{itemName(item)}}</button></article>}@empty{<p>Agrega productos o servicios desde el catálogo.</p>}
+ <mat-form-field appearance="outline"><mat-label>Motivo o referencia de captura</mat-label><input matInput name="saveReason" [(ngModel)]="reason" (ngModelChange)="saveKey=uuid()" maxlength="255" required></mat-form-field>
+ </fieldset><div class="actions"><button mat-flat-button [disabled]="busy||cartForm.invalid||!cart.length">Guardar venta pendiente y calcular total</button><button mat-button type="button" [disabled]="busy" (click)="editing=false">Cerrar carrito</button></div></form>
+</mat-card-content></mat-card>}
+
+@if(detail;as d){
+<mat-card appearance="outlined" class="case"><mat-card-content>
+ <div class="heading"><h2>Venta V-{{d.sale.id}} · {{states[d.sale.state]}}</h2><div class="actions no-print"><button mat-button [disabled]="busy" (click)="reload()">Recargar y reiniciar captura</button><button mat-button (click)="print()">Imprimir comprobante interno</button></div></div>
+ <p>{{d.sale.customer}} · {{d.sale.patient||'Sin paciente'}} · {{d.sale.createdAt|date:'short'}} · {{d.sale.createdBy}}</p><p>Comprobante interno · No es una factura fiscal</p>
+ <div class="table-scroll"><table><caption>Conceptos de venta</caption><thead><tr><th scope="col">Concepto</th><th scope="col">Cantidad</th><th scope="col">Precio</th><th scope="col">Descuento</th><th scope="col">Total</th></tr></thead><tbody>@for(l of d.items;track l.id){<tr><td>{{l.name}}</td><td>{{l.quantity}} {{l.unit}}</td><td>{{l.price}}</td><td>{{l.discount}} · {{l.discountReason}}</td><td>{{l.total}}</td></tr>}</tbody></table></div>
+ <h3>Total {{d.sale.total}} {{d.sale.currency}}</h3>
+ @for(p of d.payments;track p.id){
+ <p>Pago #{{p.id}} · {{p.method}} · {{p.amount}} {{d.sale.currency}} · Turno #{{p.sessionId}} · {{p.recordedAt|date:'short'}} · {{p.actor}}
+ @if(p.cash){<span> · Entregado {{p.tendered}} · Cambio {{p.change}}</span>}
+ @else{<span> · Referencia {{p.reference}}</span>}
+ </p>
+ }
+ @if(d.sale.state==='PENDING'){
+ <div class="no-print">@if(can('SALE_WRITE')){<button mat-button [disabled]="busy" (click)="edit()">Editar venta pendiente</button>}
+ @if(can('SALE_PAY')){
+ @if(context?.current;as session){
+ <h3>Cobrar en tu turno #{{session.id}}</h3><p>Los pagos deben sumar exactamente {{d.sale.total}} {{d.sale.currency}}. Para una venta sin importe, confirma sin agregar pagos.</p>
+ <form #payForm="ngForm" (ngSubmit)="checkout(payForm)"><fieldset [disabled]="busy"><legend>Pagos divididos</legend>
+ @for(p of payments;track $index;let i=$index){<article class="entry"><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Método de pago</mat-label><select matNativeControl [name]="'method_'+i" [(ngModel)]="p.methodId" (ngModelChange)="paymentChanged(i)" required><option value="">Seleccionar</option>@for(m of context?.methods??[];track m.id){@if(m.active){<option [value]="m.id">{{m.name}}</option>}}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Importe neto del pago</mat-label><input matInput [name]="'amount_'+i" [(ngModel)]="p.amount" (ngModelChange)="payKey=uuid()" [pattern]="moneyPattern" maxlength="15" required vetDecimal="positiveAmount"><mat-error>Usa un importe mayor que cero y hasta dos decimales.</mat-error></mat-form-field>
+ @if(cashMethod(p.methodId)){<mat-form-field appearance="outline"><mat-label>Efectivo entregado</mat-label><input matInput [name]="'tendered_'+i" [(ngModel)]="p.tendered" (ngModelChange)="payKey=uuid()" [pattern]="moneyPattern" maxlength="15" required vetDecimal="amount"><mat-error>Usa un importe no negativo y hasta dos decimales.</mat-error></mat-form-field>}
+ @else{<mat-form-field appearance="outline"><mat-label>Folio de autorización o transferencia</mat-label><input matInput [name]="'reference_'+i" [(ngModel)]="p.reference" (ngModelChange)="payKey=uuid()" maxlength="120" required><mat-hint>Registra el folio, sin números completos de tarjeta.</mat-hint></mat-form-field>}
+ </div><button mat-button type="button" (click)="removePayment(i)">Retirar pago {{i+1}}</button></article>}
+ <button mat-stroked-button type="button" (click)="addPayment()">Agregar método de pago</button></fieldset><button mat-flat-button [disabled]="busy||payForm.invalid">Confirmar cobro y salida FEFO</button></form>
+ }@else{<p>Necesitas un turno abierto propio para cobrar. <a routerLink="/caja">Abrir caja</a></p>}
+ }
+ @if(can('SALE_WRITE')){<form #cancelForm="ngForm" (ngSubmit)="cancel(cancelForm)"><mat-form-field appearance="outline"><mat-label>Motivo de cancelación pendiente</mat-label><input matInput name="cancelReason" [(ngModel)]="cancelReason" (ngModelChange)="cancelKey=uuid()" maxlength="255" required></mat-form-field><button mat-stroked-button [disabled]="busy||cancelForm.invalid">Cancelar venta pendiente</button></form>}
+ </div>}
+ <h3>Lotes entregados</h3><ul>@for(a of d.allocations;track a.id){<li>{{a.product}} · {{a.batch}} · {{a.quantity}} · Caducidad {{a.expiresAt||'No aplica'}} · Movimiento #{{a.movementId}}</li>}@empty{<li>Sin salidas de productos.</li>}</ul>
+ @if(d.sale.state==='PAID'&&can('SALE_REFUND')){
+ <div class="no-print"><h3>Reversa total auditada</h3><p>Se reembolsa el total en los mismos métodos originales. La devolución física es independiente: omitirla no reintegra stock. Solo marca aptas las unidades revisadas.</p>
+ @if(context?.current){<form #refundForm="ngForm" (ngSubmit)="refund(refundForm)"><fieldset [disabled]="busy"><legend>Reembolso y mercancía recibida</legend>
+ @for(r of physicalReturns;track $index;let i=$index){<article class="entry"><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Lote de salida original</mat-label><select matNativeControl [name]="'returnAllocation_'+i" [(ngModel)]="r.allocationId" (ngModelChange)="refundKey=uuid()" required><option value="">Seleccionar</option>@for(a of d.allocations;track a.id){<option [value]="a.id">{{a.product}} · {{a.batch}} · Salida {{a.quantity}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Cantidad recibida físicamente</mat-label><input matInput [name]="'received_'+i" [(ngModel)]="r.received" (ngModelChange)="refundKey=uuid()" [pattern]="quantityPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Cantidad apta a reintegrar</mat-label><input matInput [name]="'restock_'+i" [(ngModel)]="r.restock" (ngModelChange)="refundKey=uuid()" [pattern]="quantityPattern" maxlength="19" required vetDecimal="nonNegativeQuantity"><mat-error>Usa un valor no negativo y hasta seis decimales.</mat-error></mat-form-field></div>
+ <label><input type="checkbox" [name]="'fit_'+i" [(ngModel)]="r.fit" (ngModelChange)="refundKey=uuid()"> Confirmo aptitud física para reincorporar lo indicado</label><button mat-button type="button" (click)="removeReturn(i)">Retirar devolución {{i+1}}</button></article>}
+ @if(d.allocations.length){<button mat-stroked-button type="button" (click)="addReturn()">Agregar devolución física</button>}
+ <mat-form-field appearance="outline"><mat-label>Motivo del reembolso total</mat-label><input matInput name="refundReason" [(ngModel)]="refundReason" (ngModelChange)="refundKey=uuid()" maxlength="255" required></mat-form-field>
+ </fieldset><button mat-flat-button [disabled]="busy||refundForm.invalid">Confirmar reversa total y devolución indicada</button></form>}@else{<p>Abre tu turno para registrar el reembolso.</p>}</div>}
+ @if(d.refund;as r){<h3>Reembolso #{{r.id}}</h3><p>{{r.reason}} · {{r.actor}} · {{r.recordedAt|date:'short'}} · Turno #{{r.sessionId}}</p><ul>@for(v of d.returns;track v.allocationId){<li>Salida #{{v.allocationId}} · Recibido {{v.received}} · Reintegrado {{v.restocked}} · Movimiento {{v.movementId||'Sin reintegro'}}</li>}</ul>}
+ <div class="no-print"><h3>Auditoría</h3><ul>@for(e of d.events;track e.id){<li>{{e.type}} · {{e.actor}} · {{e.recordedAt|date:'short'}}<details><summary>Datos registrados</summary><pre>{{e.detail|json}}</pre></details></li>}</ul></div>
+</mat-card-content></mat-card>}
+
+<mat-card appearance="outlined" class="no-print"><mat-card-content><h2>Historial de ventas</h2><div class="actions">
+ <mat-form-field appearance="outline"><mat-label>Buscar folio o cliente</mat-label><input matInput [(ngModel)]="query" maxlength="120" (keyup.enter)="filter()"></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Estado de venta</mat-label><select matNativeControl [(ngModel)]="state" (ngModelChange)="filter()"><option value="">Todos</option><option value="PENDING">Pendientes</option><option value="PAID">Pagadas</option><option value="REFUNDED">Reembolsadas</option><option value="CANCELLED">Canceladas</option></select></mat-form-field><button mat-button (click)="filter()">Buscar ventas</button></div>
+ <div class="patient-grid">@for(s of sales;track s.id){<article class="patient"><h3>V-{{s.id}} · {{states[s.state]}}</h3><p>{{s.customer}} · {{s.total}} {{s.currency}}</p><p>{{s.createdAt|date:'short'}}</p><button mat-button [disabled]="busy" (click)="open(s.id)">Abrir venta {{s.id}}</button></article>}@empty{<p>Sin ventas para este filtro.</p>}</div>
+ <div class="actions"><button mat-button [disabled]="busy||page===0" (click)="pageBy(-1)">Anterior</button><button mat-button [disabled]="busy||!more" (click)="pageBy(1)">Siguiente</button></div>
+</mat-card-content></mat-card>

@@ -1,0 +1,193 @@
+<header><h1>Consultas y diagnósticos</h1><p>Atención clínica e historial por paciente</p></header>
+@if (error) { <p class="error" role="alert">{{ error }}</p> }
+<p aria-live="polite">{{ busy ? 'Procesando…' : notice }}</p>
+@if (canWrite()) {
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Abrir consulta</h2>
+    @if (appointment) { <p>Cita vinculada #{{ appointment }}</p> }
+    @if (!catalog.veterinarians.length) { <p>Se requiere un perfil veterinario activo configurado en Agenda.</p> }
+    <div class="actions">
+      <mat-form-field appearance="outline"><mat-label>Buscar paciente</mat-label>
+        <input matInput [(ngModel)]="query" (keyup.enter)="findPets()">
+      </mat-form-field>
+      <button mat-button type="button" (click)="findPets()">Buscar</button>
+    </div>
+    <form #openForm="ngForm" (ngSubmit)="open(openForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Mascota</mat-label>
+          <select matNativeControl name="pet" [(ngModel)]="opening.petId" required>
+            <option value="">Selecciona un paciente</option>
+            @if (filter && !hasFilteredPet()) { <option [value]="filter">Paciente #{{ filter }}</option> }
+            @for (pet of pets; track pet.id) { <option [value]="pet.id">{{ pet.name }} · {{ pet.code }}</option> }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Veterinario responsable</mat-label>
+          <select matNativeControl name="vet" [(ngModel)]="opening.vetId" required>
+            <option value="">Selecciona un profesional</option>
+            @for (vet of catalog.veterinarians; track vet.id) { <option [value]="vet.id">{{ vet.name }}</option> }
+          </select>
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline"><mat-label>Motivo de consulta</mat-label>
+        <textarea matInput name="reason" [(ngModel)]="opening.reason" maxlength="4000" required></textarea>
+      </mat-form-field>
+      <button mat-flat-button [disabled]="busy || openForm.invalid || !catalog.veterinarians.length">Crear borrador</button>
+    </form>
+  </mat-card-content></mat-card>
+}
+
+  @if (detail; as selected) {
+    @if (draft; as input) {
+      <mat-card appearance="outlined"><mat-card-content>
+        <h2>{{ selected.summary.pet }} · Consulta #{{ selected.summary.id }}</h2>
+        <p>{{ selected.summary.veterinarian }} · {{ selected.summary.closedAt ? 'Finalizada' : 'Borrador' }}</p>
+        @if(canOrderStudy()){
+          <a mat-button routerLink="/laboratorio" [queryParams]="{consulta:selected.summary.id,mascota:selected.summary.petId}">Solicitar estudio</a>
+        }
+        @if(canOperate()){
+          <a mat-button routerLink="/cirugias" [queryParams]="{consulta:selected.summary.id,mascota:selected.summary.petId}">Programar cirugía</a>
+        }
+        @if(canHospitalize()){
+          <a mat-button routerLink="/hospitalizacion" [queryParams]="{consulta:selected.summary.id,mascota:selected.summary.petId}">Hospitalización</a>
+        }
+        @if (canPrescribe()) {
+          <a mat-button routerLink="/recetas" [queryParams]="{ consulta: selected.summary.id, mascota: selected.summary.petId }">Recetas y tratamientos</a>
+        }
+        @if (canPrevent()) {
+          <a mat-button routerLink="/prevencion" [queryParams]="{ consulta: selected.summary.closedAt ? null : selected.summary.id, mascota: selected.summary.petId }">Vacunas y desparasitación</a>
+        }
+        @if (selected.measurementsOnly) { <p>Motivo: {{ selected.summary.reason }}</p> }
+        <form #draftForm="ngForm" (ngSubmit)="save(draftForm)">
+          <fieldset [disabled]="busy || !selected.editable">
+            <legend>Signos vitales</legend>
+            <div class="grid">
+              @for (vital of coreVitals; track vital.key) {
+                <mat-form-field appearance="outline"><mat-label>{{ vital.label }}</mat-label>
+                  <input matInput type="number" [name]="vital.key" [(ngModel)]="input.vitals[vital.key]"
+                    [min]="vital.min" [max]="vital.max" [step]="vital.step">
+                </mat-form-field>
+              }
+              @for (vital of catalog.vitals; track vital.code) {
+                <mat-form-field appearance="outline"><mat-label>{{ vital.name }} ({{ vital.unit }})</mat-label>
+                  <input matInput type="number" [name]="'extra_' + vital.code" [ngModel]="input.vitals.extra[vital.code]"
+                    (ngModelChange)="setExtra(vital.code, $event)" [min]="vital.min" [max]="vital.max" step="0.001">
+                </mat-form-field>
+              }
+            </div>
+          </fieldset>
+          @if (!selected.measurementsOnly) {
+            <fieldset [disabled]="busy || !selected.editable">
+              <legend>Evaluación y plan</legend>
+              <mat-form-field appearance="outline"><mat-label>Motivo</mat-label>
+                <textarea matInput name="draftReason" [(ngModel)]="input.reason" maxlength="4000" required></textarea>
+              </mat-form-field>
+              @for (field of fields; track field.key) {
+                <mat-form-field appearance="outline"><mat-label>{{ field.label }}</mat-label>
+                  <textarea matInput [name]="field.key" [(ngModel)]="input[field.key]" maxlength="4000"></textarea>
+                </mat-form-field>
+              }
+              <h3>Diagnósticos</h3>
+              <p>Si la evaluación sigue pendiente, déjalos sin seleccionar y explica el estado en Evaluación clínica.</p>
+              @for (diagnosis of input.diagnoses; track $index; let index = $index) {
+                <div class="grid">
+                  <mat-form-field appearance="outline"><mat-label>Diagnóstico</mat-label>
+                    <select matNativeControl [name]="'diagnosis' + index" [(ngModel)]="diagnosis.catalogId" required>
+                      <option value="">Selecciona un diagnóstico</option>
+                      @for (option of catalog.diagnoses; track option.id) { <option [value]="option.id">{{ option.name }}</option> }
+                    </select>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline"><mat-label>Certeza</mat-label>
+                    <select matNativeControl [name]="'certainty' + index" [(ngModel)]="diagnosis.certainty">
+                      <option value="SUSPECTED">Presuntivo</option><option value="CONFIRMED">Confirmado</option>
+                    </select>
+                  </mat-form-field>
+                  @if (selected.editable) { <button mat-button type="button" (click)="removeDiagnosis(index, draftForm)">Quitar diagnóstico</button> }
+                </div>
+              }
+              @if (selected.editable) {
+                <button mat-button type="button" [disabled]="input.diagnoses.length >= 30"
+                  (click)="addSelection(draftForm)">Añadir diagnóstico</button>
+              }
+            </fieldset>
+          }
+          @if (selected.editable) {
+            <div class="actions">
+              <button mat-flat-button [disabled]="busy || draftForm.invalid">Guardar borrador</button>
+              @if (!selected.measurementsOnly) {
+                <button mat-stroked-button type="button" [disabled]="busy || draftForm.dirty" (click)="close()">Finalizar borrador guardado</button>
+              }
+            </div>
+          }
+        </form>
+        @if (selected.summary.closedAt) {
+          <h3>Enmiendas</h3>
+          @for (entry of selected.amendments; track entry.id) {
+            <article><strong>{{ entry.reason }}</strong>
+              <p>{{ entry.veterinarian }} · {{ entry.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+              <p class="note">{{ entry.content }}</p>
+            </article>
+          } @empty { <p>Sin enmiendas registradas.</p> }
+          @if (selected.canAmend) {
+            <form #amendForm="ngForm" (ngSubmit)="amend(amendForm)">
+              <mat-form-field appearance="outline"><mat-label>Motivo de la enmienda</mat-label>
+                <input matInput name="amendReason" [(ngModel)]="amendment.reason" maxlength="255" required>
+              </mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Corrección</mat-label>
+                <textarea matInput name="correction" [(ngModel)]="amendment.content" maxlength="4000" required></textarea>
+              </mat-form-field>
+              <button mat-flat-button [disabled]="busy || amendForm.invalid">Registrar enmienda</button>
+            </form>
+          }
+        }
+      </mat-card-content></mat-card>
+    }
+  }
+@if (canRead()) {
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Historial de consultas</h2>
+    @if (filter) { <a mat-button routerLink="/consultas">Ver todos mis pacientes</a> }
+    <ul>
+      @for (row of history; track row.id) {
+        <li><button mat-button type="button" [disabled]="busy" (click)="select(row.id)">{{ row.pet }} · {{ row.openedAt | date:'dd/MM/yyyy HH:mm' }}</button>
+          <p>{{ row.reason }} · {{ row.closedAt ? 'Finalizada' : 'Borrador' }}</p></li>
+      } @empty { <li>Sin consultas visibles.</li> }
+    </ul>
+    <div class="actions"><button mat-button type="button" [disabled]="page === 0" (click)="pageBy(-1)">Anterior</button>
+      <button mat-button type="button" [disabled]="!more" (click)="pageBy(1)">Siguiente</button></div>
+  </mat-card-content></mat-card>
+}
+@if (canConfigure()) {
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Catálogo de diagnósticos</h2>
+    <ul>@for (diagnosis of catalog.diagnoses; track diagnosis.id) { <li>{{ diagnosis.name }}</li> }</ul>
+    <form #catalogForm="ngForm" (ngSubmit)="addDiagnosis(catalogForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Código</mat-label>
+          <input matInput name="diagnosisCode" [(ngModel)]="newDiagnosis.code" pattern="[A-Z][A-Z0-9_]{0,39}" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Nombre del diagnóstico</mat-label>
+          <input matInput name="diagnosisName" [(ngModel)]="newDiagnosis.name" maxlength="160" required>
+        </mat-form-field>
+      </div>
+      <button mat-flat-button [disabled]="busy || catalogForm.invalid">Agregar al catálogo</button>
+    </form>
+    <h2>Parámetros adicionales</h2>
+    <ul>@for (vital of catalog.vitals; track vital.code) { <li>{{ vital.name }} · {{ vital.unit }} ({{ vital.min }} a {{ vital.max }})</li> }</ul>
+    <form #vitalForm="ngForm" (ngSubmit)="addVital(vitalForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Código del parámetro</mat-label>
+          <input matInput name="vitalCode" [(ngModel)]="newVital.code" pattern="[A-Z][A-Z0-9_]{0,39}" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Nombre del parámetro</mat-label>
+          <input matInput name="vitalName" [(ngModel)]="newVital.name" maxlength="100" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Unidad</mat-label>
+          <input matInput name="unit" [(ngModel)]="newVital.unit" maxlength="30" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Mínimo</mat-label><input matInput type="number" name="min" [(ngModel)]="newVital.min" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Máximo</mat-label><input matInput type="number" name="max" [(ngModel)]="newVital.max" required></mat-form-field>
+      </div>
+      <button mat-flat-button [disabled]="busy || vitalForm.invalid">Agregar parámetro</button>
+    </form>
+  </mat-card-content></mat-card>
+}

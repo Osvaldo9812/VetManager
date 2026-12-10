@@ -1,0 +1,46 @@
+{
+  "phase": 30,
+  "verifiedAt": "2026-11-06T19:40:17.242304+00:00",
+  "tests": {
+    "backend": {
+      "tests": 118,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "frontend": {
+      "tests": 62,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "e2e": {
+      "passed": 16,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0
+    }
+  },
+  "dependencyAudit": {
+    "mavenBeforeAffectedPackages": 7,
+    "mavenAfterAffectedPackages": 1,
+    "mavenResidualAdvisories": [
+      "CVE-2026-47884",
+      "CVE-2026-47890"
+    ],
+    "npmBefore": {
+      "critical": 2,
+      "moderate": 17
+    },
+    "npmAfter": {
+      "critical": 0,
+      "high": 0,
+      "moderate": 16
+    },
+    "npmRuntimeKnownAdvisories": 0
+  },
+  "productionChanged": false,
+  "legalComplianceCertified": false,
+  "phase31Started": false,
+  "operationalRisksRemain": true
+}

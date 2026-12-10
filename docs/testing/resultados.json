@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-11-06T18:55:41.104Z",
+  "backend": {
+    "tests": 97,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "frontend": {
+    "tests": 61,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "e2e": {
+    "passed": 14,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 0
+  },
+  "coverage": {
+    "backend": {
+      "line": 88.36712913553896,
+      "branch": 65.77327055414705
+    },
+    "frontend": {
+      "line": 43.22,
+      "branch": 40.75
+    }
+  },
+  "suites": [
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.appointments.AppointmentRulesTest.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.BackendSmokeTest.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.billing.FiscalRulesTest.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.common.validation.BusinessValidationTest.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.common.web.GlobalExceptionHandlerTest.xml",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.medical.PrescriptionPdfTest.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.notifications.NotificationTemplatesTest.xml",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.OpenApiTest.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.owners.OwnerContactTest.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.owners.OwnerServiceTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.pets.PetRulesTest.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.reports.ReportExportTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/surefire-reports/TEST-com.vetmanager.sales.MoneyTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.billing.BillingIT.xml",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.hospitalization.HospitalizationIT.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.inventory.InventoryIT.xml",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.laboratory.LaboratoryIT.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.notifications.NotificationIT.xml",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.purchases.PurchaseIT.xml",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.sales.SalesIT.xml",
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.security.AuthenticationIT.xml",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.surgery.SurgeryIT.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "file": "backend/target/failsafe-reports/TEST-com.vetmanager.users.persistence.IdentityPersistenceIT.xml",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "notice": "Resultados de los artefactos locales; ejecutar suites antes de generar. E2E no se suma a JaCoCo/V8."
+}

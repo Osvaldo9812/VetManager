@@ -1,0 +1,188 @@
+<header class="screen"><h1>Vacunación y desparasitación</h1><p>Prevención según indicación veterinaria</p></header>
+@if (error) { <p class="error screen" role="alert">{{ error }}</p> }
+<p class="screen" aria-live="polite">{{ busy ? 'Procesando…' : notice }}</p>
+
+<mat-card appearance="outlined" class="screen"><mat-card-content>
+  <h2>Catálogo de vacunas y antiparasitarios</h2>
+  <ul>@for (product of products; track product.id) {
+    <li><strong>{{ product.name }}</strong> · {{ labels[product.kind] }} · {{ product.manufacturer }} · {{ product.unit }}
+      @if (product.lotControlled || product.kind === 'VACUNA') { <span> · Requiere lote</span> }
+    </li>
+  } @empty { <li>Sin productos registrados.</li> }</ul>
+</mat-card-content></mat-card>
+
+@if (canWrite()) {
+  <mat-card appearance="outlined" id="register-preventive" class="screen"><mat-card-content>
+    <h2>Registrar aplicación</h2>
+    <p>Selecciona una consulta abierta a tu cargo. El profesional responsable se registra desde tu sesión.</p>
+    @if (application.followsId) { <p>Seguimiento de la aplicación #{{ application.followsId }}</p>
+      <button mat-button type="button" (click)="application.followsId = ''">Registrar sin seguimiento</button> }
+    <form #applyForm="ngForm" (ngSubmit)="apply(applyForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Consulta, mascota y veterinario</mat-label>
+          <select matNativeControl name="consultationId" [(ngModel)]="application.consultationId" required>
+            <option value="">Selecciona una consulta</option>
+            @for (visit of catalog?.consultations; track visit.id) {
+              <option [value]="visit.id">#{{ visit.id }} · {{ visit.pet }} · {{ visit.veterinarian }}</option>
+            }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Vacuna o producto</mat-label>
+          <select matNativeControl name="productId" [(ngModel)]="application.productId" (ngModelChange)="productChanged()" required>
+            <option value="">Selecciona un producto</option>
+            @for (product of products; track product.id) { <option [value]="product.id">{{ labels[product.kind] }} · {{ product.name }}</option> }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Lote</mat-label>
+          <select matNativeControl name="lotId" [(ngModel)]="application.lotId" [required]="requiresLot()">
+            <option value="">Sin lote</option>
+            @for (lot of lots(); track lot.id) { <option [value]="lot.id">{{ lot.code }} · Caduca {{ lot.expiresAt || 'Sin fecha' }}</option> }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local de aplicación</mat-label>
+          <input matInput type="datetime-local" name="appliedLocal" [(ngModel)]="application.appliedLocal" required>
+        </mat-form-field>
+        @if(ownLot()){
+          <mat-form-field appearance="outline"><mat-label>Cantidad utilizada de almacén ({{stockUnit()}})</mat-label>
+            <input matInput name="stockQuantity" [(ngModel)]="application.stockQuantity" pattern="[0-9]{1,12}(\.[0-9]{1,6})?" required>
+            <mat-hint>Cantidad en la unidad de inventario del producto</mat-hint>
+          </mat-form-field>
+        }
+        <mat-form-field appearance="outline"><mat-label>Dosis</mat-label>
+          <input matInput type="number" name="dose" [(ngModel)]="application.dose" min="0.000001" step="0.000001" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Unidad</mat-label>
+          <input matInput name="unit" [(ngModel)]="application.unit" maxlength="80" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Vía de administración</mat-label>
+          <input matInput name="route" [(ngModel)]="application.route" maxlength="80" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline" floatLabel="always"><mat-label>Próxima aplicación indicada</mat-label>
+          <input matInput type="date" name="nextDate" [(ngModel)]="application.nextDate">
+          <mat-hint>Opcional, según indicación veterinaria</mat-hint>
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline"><mat-label>Observaciones</mat-label>
+        <textarea matInput name="notes" [(ngModel)]="application.notes" maxlength="4000"></textarea>
+      </mat-form-field>
+      <button mat-flat-button [disabled]="busy || applyForm.invalid">Guardar aplicación</button>
+    </form>
+  </mat-card-content></mat-card>
+}
+
+@if (canRead()) {
+  <mat-card appearance="outlined" class="screen"><mat-card-content>
+    <h2>Recordatorios y alertas</h2>
+    <div class="actions">
+      <mat-form-field appearance="outline"><mat-label>Anticipación en días</mat-label>
+        <input matInput type="number" [(ngModel)]="leadDays" min="0" max="365" step="1">
+      </mat-form-field>
+      <button mat-button type="button" (click)="loadReminders()">Actualizar alertas</button>
+    </div>
+    <ul>@for (reminder of reminders; track reminder.id) {
+      <li [class.overdue]="reminder.status === 'OVERDUE'">
+        <strong>{{ statusLabels[reminder.status] }} · {{ reminder.dueDate }}</strong>
+        <p>{{ reminder.pet }} · {{ labels[reminder.kind] }} · {{ reminder.product }}</p>
+        @if (canWrite()) { <button mat-button type="button" [disabled]="busy" (click)="follow(reminder)">Registrar seguimiento</button> }
+      </li>
+    } @empty { <li>Sin aplicaciones pendientes en este rango.</li> }</ul>
+  </mat-card-content></mat-card>
+
+  <mat-card appearance="outlined" class="screen"><mat-card-content>
+    <h2>Calendario preventivo</h2>
+    <div class="actions">
+      <button mat-button type="button" [disabled]="!month" (click)="moveMonth(-1)">Mes anterior</button>
+      <mat-form-field appearance="outline" floatLabel="always"><mat-label>Mes</mat-label>
+        <input matInput type="month" [(ngModel)]="month" (ngModelChange)="loadCalendar()">
+      </mat-form-field>
+      <button mat-button type="button" [disabled]="!month" (click)="moveMonth(1)">Mes siguiente</button>
+    </div>
+    <p>Fechas indicadas pendientes de seguimiento · {{ catalog?.zone }}</p>
+    <div class="calendar" aria-label="Calendario de aplicaciones preventivas">
+      @for (day of calendarDays; track day) {
+        <section class="day">
+          <h3>{{ (day + 'T00:00:00Z') | date:'EEE dd/MM':'UTC' }}</h3>
+          @for (event of onDay(day); track event.id) {
+            <button type="button" class="event" (click)="reportPet=event.petId; loadReport()">
+              {{ event.pet }} · {{ event.product }} · {{ statusLabels[event.status] }}
+            </button>
+          }
+        </section>
+      }
+    </div>
+  </mat-card-content></mat-card>
+
+  <section class="report">
+    <h2>Reporte preventivo por mascota</h2>
+    <div class="screen">
+      <div class="actions">
+        <mat-form-field appearance="outline"><mat-label>Buscar mascota por nombre o código</mat-label>
+          <input matInput [(ngModel)]="query" (keyup.enter)="findPets()">
+        </mat-form-field>
+        <button mat-button type="button" (click)="findPets()">Buscar mascota</button>
+      </div>
+      <mat-form-field appearance="outline"><mat-label>Mascota del reporte</mat-label>
+        <select matNativeControl [(ngModel)]="reportPet" (ngModelChange)="loadReport()">
+          <option value="">Selecciona una mascota</option>
+          @if (reportPet && !hasReportPet()) { <option [value]="reportPet">Paciente #{{ reportPet }}</option> }
+          @for (pet of pets; track pet.id) { <option [value]="pet.id">{{ pet.name }} · {{ pet.code }}</option> }
+        </select>
+      </mat-form-field>
+      <button mat-button type="button" [disabled]="!reportTitle || busy" (click)="printReport()">Imprimir reporte</button>
+    </div>
+    @if (reportTitle) { <p><strong>{{ reportTitle }}</strong></p> }
+    @for (entry of applications; track entry.id) {
+      <article class="history-entry">
+        <h3>{{ labels[entry.kind] }} · {{ entry.product }}</h3>
+        <dl>
+          <dt>Aplicación</dt><dd>{{ entry.appliedAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC</dd>
+          <dt>Veterinario</dt><dd>{{ entry.veterinarian }}</dd>
+          <dt>Registró</dt><dd>{{ entry.recordedBy || 'Sin dato histórico' }}</dd>
+          <dt>Lote y fabricante</dt><dd>{{ entry.lot || 'Sin lote registrado' }} · {{ entry.manufacturer || 'Sin dato histórico' }}</dd>
+          <dt>Dosis y vía</dt><dd>{{ entry.dose ?? 'Sin dato' }} {{ entry.unit }} · {{ entry.route || 'Sin dato histórico' }}</dd>
+          <dt>Próxima aplicación</dt><dd>{{ entry.nextDate || 'Sin fecha indicada' }} {{ entry.followed ? '· Seguimiento registrado' : '' }}</dd>
+          @if (entry.followsId) { <dt>Seguimiento de</dt><dd>#{{ entry.followsId }}</dd> }
+          @if (entry.notes) { <dt>Observaciones</dt><dd class="note">{{ entry.notes }}</dd> }
+        </dl>
+      </article>
+    } @empty { <p>Sin aplicaciones visibles para la mascota seleccionada.</p> }
+  </section>
+}
+
+@if (canConfigure()) {
+  <mat-card appearance="outlined" class="screen"><mat-card-content>
+    <h2>Agregar producto al catálogo</h2>
+    <form #productForm="ngForm" (ngSubmit)="createProduct(productForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Tipo</mat-label>
+          <select matNativeControl name="kind" [(ngModel)]="newProduct.kind">
+            <option value="VACUNA">Vacuna</option><option value="DESPARASITACION">Desparasitación</option>
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Código SKU</mat-label>
+          <input matInput name="sku" [(ngModel)]="newProduct.sku" pattern="[A-Z0-9][A-Z0-9_-]{0,79}" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput name="name" [(ngModel)]="newProduct.name" maxlength="255" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Fabricante</mat-label><input matInput name="manufacturer" [(ngModel)]="newProduct.manufacturer" maxlength="160" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Unidad de referencia</mat-label><input matInput name="productUnit" [(ngModel)]="newProduct.unit" maxlength="80" required></mat-form-field>
+      </div>
+      <label><input type="checkbox" name="lotControlled" [(ngModel)]="newProduct.lotControlled"> Control de lote</label>
+      <p>Las vacunas requieren lote al registrar su aplicación.</p>
+      <button mat-flat-button [disabled]="busy || productForm.invalid">Agregar producto</button>
+    </form>
+    <h2>Registrar lote externo</h2>
+    <form #lotForm="ngForm" (ngSubmit)="createLot(lotForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Producto del lote</mat-label>
+          <select matNativeControl name="lotProduct" [(ngModel)]="newLot.productId" required>
+            <option value="">Selecciona un producto</option>
+            @for (product of products; track product.id) { <option [value]="product.id">{{ product.name }}</option> }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Código de lote</mat-label><input matInput name="lotCode" [(ngModel)]="newLot.code" maxlength="80" required></mat-form-field>
+        <mat-form-field appearance="outline" floatLabel="always"><mat-label>Caducidad</mat-label><input matInput type="date" name="lotExpiry" [(ngModel)]="newLot.expiresAt" required></mat-form-field>
+      </div>
+      <button mat-flat-button [disabled]="busy || lotForm.invalid">Registrar lote</button>
+    </form>
+  </mat-card-content></mat-card>
+}

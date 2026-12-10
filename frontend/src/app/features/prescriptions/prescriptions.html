@@ -1,0 +1,155 @@
+<header><h1>Recetas y tratamientos</h1><p>Prescripción bajo responsabilidad del veterinario</p></header>
+@if (error) { <p class="error" role="alert">{{ error }}</p> }
+<p aria-live="polite">{{ busy ? 'Procesando…' : notice }}</p>
+
+@if (context; as data) {
+  @if (canWrite()) {
+    <mat-card appearance="outlined"><mat-card-content>
+      <div class="heading"><h2>Prescripción veterinaria</h2>
+        <button mat-flat-button type="button" [disabled]="busy" (click)="start()">Crear receta</button></div>
+      <p>{{ data.settings.clinic?.name || 'Completa los datos de la clínica antes de emitir.' }}</p>
+      @if (data.profile) {
+        <p>{{ data.profile.name }}</p>
+        <form #profileForm="ngForm" (ngSubmit)="saveProfile(profileForm)">
+          <div class="actions">
+            <mat-form-field appearance="outline"><mat-label>Registro profesional</mat-label>
+              <input matInput name="registration" [(ngModel)]="registration" maxlength="80" required>
+            </mat-form-field>
+            <button mat-stroked-button [disabled]="busy || profileForm.invalid">Guardar registro profesional</button>
+          </div>
+        </form>
+      } @else { <p>Se requiere un perfil veterinario activo configurado en Agenda.</p> }
+    </mat-card-content></mat-card>
+  }
+  @if (canConfigure()) {
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Datos de la clínica para recetas</h2>
+      <form #clinicForm="ngForm" (ngSubmit)="saveClinic(clinicForm)">
+        <mat-form-field appearance="outline"><mat-label>Nombre de la clínica</mat-label>
+          <input matInput name="clinicName" [(ngModel)]="clinic.name" maxlength="160" required>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Dirección</mat-label>
+          <textarea matInput name="clinicAddress" [(ngModel)]="clinic.address" maxlength="500" required></textarea>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Teléfono y contacto</mat-label>
+          <input matInput name="clinicContact" [(ngModel)]="clinic.contact" maxlength="255" required>
+        </mat-form-field>
+        <button mat-flat-button [disabled]="busy || clinicForm.invalid">Guardar datos de la clínica</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+}
+@if (editing && canWrite()) {
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>{{ correctionId ? 'Corregir receta #' + correctionId : 'Nueva receta' }}</h2>
+    <form #prescriptionForm="ngForm" (ngSubmit)="emit(prescriptionForm)">
+      <fieldset [disabled]="busy">
+        <legend>Contexto de prescripción</legend>
+        @if (!correctionId) {
+          <mat-form-field appearance="outline"><mat-label>Consulta, paciente y veterinario</mat-label>
+            <select matNativeControl name="consultationId" [(ngModel)]="consultationId" required>
+              <option value="">Selecciona una consulta</option>
+              @for (visit of context?.consultations; track visit.id) {
+                <option [value]="visit.id">#{{ visit.id }} · {{ visit.pet }} · {{ visit.veterinarian }}</option>
+              }
+            </select>
+          </mat-form-field>
+        } @else {
+          <p>Se emitirá una nueva versión conservando la versión {{ correctionVersion }}.</p>
+          <mat-form-field appearance="outline"><mat-label>Motivo de la corrección</mat-label>
+            <input matInput name="correctionReason" [(ngModel)]="correctionReason" maxlength="255" required>
+          </mat-form-field>
+        }
+        @for (item of content.items; track $index; let index=$index) {
+          <section class="medicine">
+            <div class="heading"><h3>Medicamento {{ index+1 }}</h3>
+              <button mat-button type="button" [disabled]="content.items.length===1" (click)="removeItem(index)">Quitar medicamento</button></div>
+            <mat-form-field appearance="outline"><mat-label>Medicamento y presentación</mat-label>
+              <input matInput [name]="'medicine'+index" [(ngModel)]="item.medicine" maxlength="255" required>
+            </mat-form-field>
+            <div class="grid">
+              <mat-form-field appearance="outline"><mat-label>Dosis indicada</mat-label>
+                <input matInput type="text" inputmode="decimal" [name]="'dose'+index" [(ngModel)]="item.dose"
+                  pattern="[0-9]{1,12}(\.[0-9]{1,6})?" maxlength="19" required>
+                <mat-hint>Decimal con punto, hasta seis decimales</mat-hint>
+              </mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Unidad</mat-label>
+                <input matInput [name]="'unit'+index" [(ngModel)]="item.unit" maxlength="80" required>
+              </mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Vía de administración</mat-label>
+                <input matInput [name]="'route'+index" [(ngModel)]="item.route" maxlength="80" required>
+              </mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Frecuencia indicada</mat-label>
+                <input matInput [name]="'frequency'+index" [(ngModel)]="item.schedule.frequency" maxlength="255" required>
+              </mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Duración o instrucción equivalente</mat-label>
+                <input matInput [name]="'duration'+index" [(ngModel)]="item.schedule.duration" maxlength="255" required>
+              </mat-form-field>
+              <mat-form-field appearance="outline" floatLabel="always"><mat-label>Inicio indicado (opcional)</mat-label>
+                <input matInput type="date" [name]="'startsOn'+index" [(ngModel)]="item.schedule.startsOn">
+              </mat-form-field>
+              <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fin indicado (opcional)</mat-label>
+                <input matInput type="date" [name]="'endsOn'+index" [(ngModel)]="item.schedule.endsOn">
+              </mat-form-field>
+            </div>
+            <mat-form-field appearance="outline"><mat-label>Indicaciones del medicamento</mat-label>
+              <textarea matInput [name]="'instructions'+index" [(ngModel)]="item.instructions" maxlength="4000"></textarea>
+            </mat-form-field>
+          </section>
+        }
+        <button mat-stroked-button type="button" [disabled]="content.items.length>=20" (click)="addItem()">Agregar medicamento</button>
+        <mat-form-field appearance="outline"><mat-label>Indicaciones generales del tratamiento</mat-label>
+          <textarea matInput name="treatment" [(ngModel)]="content.treatment.instructions" maxlength="4000" required></textarea>
+        </mat-form-field>
+      </fieldset>
+      <p>Revisa y valida medicamento, dosis, frecuencia y duración antes de emitir.</p>
+      <div class="actions"><button mat-flat-button [disabled]="busy || prescriptionForm.invalid">Emitir receta y PDF</button>
+        <button mat-button type="button" [disabled]="busy" (click)="editing=false">Cerrar editor</button></div>
+    </form>
+  </mat-card-content></mat-card>
+}
+@if (detail; as selected) {
+  <mat-card appearance="outlined" class="prescription"><mat-card-content>
+    <div class="heading"><div><h2>{{ selected.snapshot.clinic.name }}</h2>
+      <p>{{ selected.snapshot.clinic.address }}</p><p>{{ selected.snapshot.clinic.contact }}</p></div>
+      <div><h2>Receta #{{ selected.id }}</h2><p>Versión {{ selected.version }} de {{ latestVersion }}</p></div></div>
+    <p>Emisión {{ selected.issuedAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC · Consulta #{{ selected.consultationId }}</p>
+    <h3>{{ selected.snapshot.patient }} · {{ selected.snapshot.species }} · {{ selected.snapshot.patientCode }}</h3>
+    <p>Responsable {{ selected.snapshot.owner || 'Sin dato registrado' }}</p>
+    <p>{{ selected.snapshot.veterinarian.name }} · Registro {{ selected.snapshot.veterinarian.registration }}</p>
+    @if (selected.correctionReason) { <p>Corrección · {{ selected.correctionReason }}</p> }
+    <ol>
+      @for (item of selected.items; track $index) {
+        <li><h3>{{ item.medicine }}</h3><p>{{ item.dose }} {{ item.unit }} · {{ item.route }}</p>
+          <p>Frecuencia {{ item.schedule.frequency }} · Duración {{ item.schedule.duration }}</p>
+          @if (item.schedule.startsOn) { <p>Inicio {{ item.schedule.startsOn }}</p> }
+          @if (item.schedule.endsOn) { <p>Fin {{ item.schedule.endsOn }}</p> }
+          @if (item.instructions) { <p class="note">{{ item.instructions }}</p> }
+        </li>
+      }
+    </ol>
+    <h3>Indicaciones del tratamiento</h3><p class="note">{{ selected.treatment.instructions }}</p>
+    <div class="actions">
+      <button mat-flat-button type="button" [disabled]="busy" (click)="pdf(false)">Descargar PDF</button>
+      <button mat-stroked-button type="button" [disabled]="busy" (click)="pdf(true)">Abrir PDF para imprimir</button>
+      @if (canCorrect()) { <button mat-button type="button" [disabled]="busy" (click)="correct()">Corregir versión vigente</button> }
+      <mat-form-field appearance="outline"><mat-label>Versión histórica</mat-label>
+        <select matNativeControl [disabled]="busy" [ngModel]="selected.version" (ngModelChange)="open(selected.id,+$event)">
+          @for (version of versions(); track version) { <option [value]="version">Versión {{ version }}</option> }
+        </select>
+      </mat-form-field>
+    </div>
+  </mat-card-content></mat-card>
+}
+@if (canRead()) {
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Recetas anteriores</h2>
+    @if (pet) { <a mat-button routerLink="/recetas">Ver todas las recetas autorizadas</a> }
+    <ul>@for (entry of history; track entry.id) {
+      <li><button mat-button type="button" [disabled]="busy" (click)="open(entry.id)">Receta #{{ entry.id }} · {{ entry.patient }}</button>
+        <p>{{ entry.veterinarian }} · {{ entry.issuedAt | date:'dd/MM/yyyy HH:mm' }} · Versión {{ entry.version }}</p></li>
+    } @empty { <li>Sin recetas visibles.</li> }</ul>
+    <div class="actions"><button mat-button type="button" [disabled]="page===0 || busy" (click)="pageBy(-1)">Anterior</button>
+      <button mat-button type="button" [disabled]="!more || busy" (click)="pageBy(1)">Siguiente</button></div>
+  </mat-card-content></mat-card>
+}

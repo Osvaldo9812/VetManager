@@ -1,0 +1,152 @@
+<header class="heading">
+  <div><h1>Agenda veterinaria</h1><p>Horarios de la clínica @if (zone()) { · {{ zone() }} }</p></div>
+  <div class="actions">
+    @if (canConfigure()) { <a mat-button routerLink="/agenda/configuracion">Configurar horarios</a> }
+    @if (canWrite()) { <button mat-flat-button type="button" [disabled]="busy() || !today()" (click)="dismiss(); start()">Nueva cita</button> }
+  </div>
+</header>
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (notice()) { <p role="status">{{ notice() }}</p> }
+
+@if (editor(); as mode) {
+  <mat-card appearance="outlined" class="panel"><mat-card-content>
+    <h2>{{ mode === 'new' ? 'Nueva cita' : 'Reprogramar cita' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <fieldset [disabled]="busy()">
+        <div class="fields">
+          @if (mode === 'new') {
+            <mat-form-field appearance="outline"><mat-label>Buscar propietario</mat-label><input matInput [formControl]="ownerSearch" maxlength="120" /></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Propietario</mat-label><select matNativeControl formControlName="ownerId">
+              <option value="">Selecciona responsable</option>
+              @for (item of owners(); track item.id) { <option [value]="item.id">{{ item.name }} · #{{ item.id }}</option> }
+            </select></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Mascota</mat-label><select matNativeControl formControlName="petId">
+              <option value="">Selecciona paciente</option>
+              @for (item of pets(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+            </select></mat-form-field>
+          }
+          <mat-form-field appearance="outline"><mat-label>Veterinario</mat-label><select matNativeControl formControlName="vetId" required>
+            <option value="">Selecciona veterinario</option>
+            @for (vet of vets(); track vet.id) { <option [value]="vet.id">{{ vet.name }}</option> }
+          </select></mat-form-field>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha</mat-label><input matInput type="date" [min]="today()" formControlName="date" required /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Duración (minutos)</mat-label><input matInput type="number" min="5" max="480" step="1" formControlName="duration" required /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>{{ mode === 'new' ? 'Motivo de consulta' : 'Motivo de reprogramación' }}</mat-label>
+            <input matInput formControlName="reason" required maxlength="255" />
+          </mat-form-field>
+        </div>
+        <button mat-stroked-button type="button" (click)="availability()">Consultar disponibilidad</button>
+        @if (slots(); as times) {
+          @if (times.length) {
+            <div class="fields"><mat-form-field appearance="outline"><mat-label>Hora disponible</mat-label>
+              <select matNativeControl formControlName="time" required><option value="">Selecciona hora</option>
+                @for (time of times; track time) { <option [value]="time">{{ time }}</option> }
+              </select>
+            </mat-form-field></div>
+          } @else { <p role="status">Sin horarios disponibles para la duración elegida.</p> }
+        }
+        <div class="actions"><button mat-flat-button type="submit" [disabled]="!slots()?.length">Guardar cita</button>
+          <button mat-button type="button" (click)="editor.set(null)">Cerrar formulario</button></div>
+      </fieldset>
+    </form>
+  </mat-card-content></mat-card>
+}
+
+@if (current(); as detail) {
+  <mat-card appearance="outlined" class="panel"><mat-card-content>
+    <div class="heading compact"><div><h2>{{ detail.appointment.pet }}</h2>
+      <p>{{ detail.appointment.date }} · {{ detail.appointment.time.slice(0, 5) }} · {{ detail.appointment.duration }} min · {{ detail.appointment.vet }}</p></div>
+      <button mat-button type="button" [disabled]="busy()" (click)="dismiss()">Cerrar detalle</button></div>
+    <p>Responsable: {{ detail.appointment.owner || 'Sin dato histórico' }}</p>
+    <p>Motivo: {{ detail.appointment.reason }}</p>
+    @if (canConsult() && (detail.appointment.status === 'CHECKED_IN' || detail.appointment.status === 'IN_PROGRESS')) {
+      <a mat-button routerLink="/consultas" [queryParams]="{ mascota: detail.appointment.petId, cita: detail.appointment.id, veterinario: detail.appointment.vetId }">Atender consulta</a>
+    }
+    <vet-status-label [tone]="tone(detail.appointment.status)">{{ labels[detail.appointment.status] }}</vet-status-label>
+    @if (canWrite() && !editor()) {
+      <div class="actions">
+        @if (detail.appointment.status === 'PENDING' || detail.appointment.status === 'CONFIRMED') {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="start(detail.appointment)">Reprogramar</button>
+        }
+        @for (status of statuses(detail.appointment); track status) {
+          <button mat-button type="button" [disabled]="busy()" (click)="chooseStatus(status)">{{ labels[status] }}</button>
+        }
+      </div>
+    }
+    @if (nextStatus(); as status) {
+      <h3>Cambiar estado a {{ labels[status] }}</h3>
+      <mat-form-field appearance="outline"><mat-label>{{ status === 'CANCELLED' ? 'Motivo obligatorio' : 'Motivo opcional' }}</mat-label>
+        <input matInput maxlength="255" [formControl]="statusReason" />
+      </mat-form-field>
+      <div class="actions"><button mat-flat-button type="button" [disabled]="busy()" (click)="changeStatus()">Confirmar estado</button>
+        <button mat-button type="button" (click)="nextStatus.set(null)">Volver</button></div>
+    }
+    <h3>Historial de cambios</h3>
+    <ul class="history">@for (event of detail.history; track event.id) {
+      <li><strong>{{ event.type === 'CREATED' ? 'Creación' : event.type === 'RESCHEDULED' ? 'Reprogramación' : 'Cambio de estado' }}</strong>
+        <small>{{ event.actor || 'Sistema' }} · {{ event.changedAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC</small>
+        @if (event.reason) { <small>{{ event.reason }}</small> }
+        @if (event.before) { <small>Antes: {{ labels[event.before.status] }} · {{ event.before.start | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC · Vet #{{ event.before.vetId }}</small> }
+        <small>Después: {{ labels[event.after.status] }} · {{ event.after.start | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC · Vet #{{ event.after.vetId }}</small>
+      </li>
+    } @empty { <li>Sin cambios registrados.</li> }</ul>
+  </mat-card-content></mat-card>
+}
+
+<mat-card appearance="outlined" class="panel"><mat-card-content>
+  <h2>Calendario</h2>
+  <div class="actions" aria-label="Vista del calendario">
+    @for (item of views; track item.id) {
+      <button mat-stroked-button type="button" [class.selected]="view() === item.id"
+        [attr.aria-pressed]="view() === item.id" (click)="setView(item.id)">{{ item.label }}</button>
+    }
+  </div>
+  <div class="actions">
+    <button mat-button type="button" [disabled]="!selectedDate()" (click)="navigate(-1)">Anterior</button>
+    <button mat-button type="button" [disabled]="!today()" (click)="setDate(today())">Hoy</button>
+    <button mat-button type="button" [disabled]="!selectedDate()" (click)="navigate(1)">Siguiente</button>
+    <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha de la vista</mat-label>
+      <input matInput type="date" [value]="selectedDate()" (change)="setDate($any($event.target).value)" />
+    </mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Filtrar veterinario</mat-label>
+      <select matNativeControl [value]="selectedVet()" (change)="selectedVet.set($any($event.target).value); reload()">
+        <option value="">Todos</option>
+        @for (vet of vets(); track vet.id) { <option [value]="vet.id">{{ vet.name }}</option> }
+      </select>
+    </mat-form-field>
+  </div>
+  @if (loading()) { <p role="status">Cargando citas…</p> }
+  @else {
+    <div class="calendar" [class.week]="view() === 'week'" [class.month]="view() === 'month'">
+      @if (view() === 'month') {
+        @for (day of weekdays; track day) { <span class="weekday">{{ day }}</span> }
+      }
+      @for (day of days(); track day) {
+        @let items = grouped().get(day) ?? [];
+        <section class="day" [class.outside]="view() === 'month' && day.slice(0, 7) !== selectedDate().slice(0, 7)">
+          @if (view() === 'month') {
+            <button mat-button type="button" [attr.aria-label]="'Abrir ' + day + ', ' + items.length + ' citas'" (click)="openDay(day)">
+              {{ day.slice(-2) }} @if (items.length) { · {{ items.length }} }
+            </button>
+          } @else {
+            <h3>{{ (day + 'T00:00:00Z') | date:'dd/MM/yyyy':'UTC' }}</h3>
+            @for (row of items; track row.id) {
+              <button class="appointment" type="button" (click)="open(row)">
+                <strong>{{ row.time.slice(0, 5) }} · {{ row.pet }}</strong><small>{{ row.vet }} · {{ row.duration }} min</small>
+                <vet-status-label [tone]="tone(row.status)">{{ labels[row.status] }}</vet-status-label>
+              </button>
+            } @empty { <small>Sin citas.</small> }
+          }
+        </section>
+      }
+    </div>
+  }
+</mat-card-content></mat-card>
+
+<mat-card appearance="outlined" class="panel"><mat-card-content>
+  <h2>Próximas citas</h2><p>Las siguientes reservas vigentes para el filtro seleccionado.</p>
+  <ul class="history">@for (row of upcoming(); track row.id) {
+    <li><button mat-button type="button" (click)="open(row)">{{ row.date }} · {{ row.time.slice(0, 5) }} · {{ row.pet }}</button>
+      <small>{{ row.vet }} · {{ labels[row.status] }}</small></li>
+  } @empty { <li>Sin próximas citas.</li> }</ul>
+</mat-card-content></mat-card>

@@ -1,0 +1,14 @@
+:host { display:block; max-width:72rem; margin-inline:auto; overflow-wrap:anywhere; }
+mat-card { margin-block-end:1rem; }
+mat-form-field { width:100%; }
+fieldset { padding:0; margin:0; border:0; min-inline-size:0; }
+legend { font-weight:600; margin-bottom:.75rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.75rem; }
+.heading,.actions { display:flex; flex-wrap:wrap; gap:1rem; align-items:baseline; }
+.heading { justify-content:space-between; }
+.actions mat-form-field { max-width:22rem; }
+.medicine { border-block-start:1px solid var(--mat-sys-outline-variant); padding-block:1rem; }
+.prescription { border-top:4px solid var(--mat-sys-primary); }
+.note { white-space:pre-wrap; }
+.error { color:var(--mat-sys-error); }
+li { margin-block:1rem; }

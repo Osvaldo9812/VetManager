@@ -1,0 +1,161 @@
+name: ${COMPOSE_PROJECT_NAME:-vetmanager}
+
+x-backend: &backend
+  image: vetmanager/backend:${VET_IMAGE_TAG:-phase31}
+  build:
+    context: ./backend
+  init: true
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=128m,uid=10001,gid=10001
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: 1g
+  stop_grace_period: 45s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  environment: &backend-env
+    SPRING_PROFILES_ACTIVE: mysql
+    SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    SPRING_FLYWAY_ENABLED: "false"
+    SPRING_JPA_HIBERNATE_DDLAUTO: validate
+    SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT: "5000"
+    SPRING_DATASOURCE_HIKARI_VALIDATIONTIMEOUT: "2000"
+    SERVER_PORT: "8080"
+    VET_DB_URL: jdbc:mysql://mysql:3306/${VET_DB_NAME:-vetmanager}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    VET_DB_USER: vet_app
+    VET_AUTH_ALLOWED_ORIGINS: ${VET_ORIGIN:-https://localhost:8443}
+    VET_FISCAL_PROVIDER: LOCAL_TEST
+    VET_FISCAL_WORKER_ENABLED: "false"
+    VET_NOTIFICATIONS_WORKER_ENABLED: "false"
+    VET_NOTIFICATIONS_EXTERNAL_ENABLED: "false"
+
+services:
+  mysql:
+    image: mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902
+    environment:
+      MYSQL_DATABASE: ${VET_DB_NAME:-vetmanager}
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      TZ: UTC
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    secrets:
+      - {source: db_root_password, target: mysql_root_password}
+      - {source: db_app_password, target: mysql_app_password}
+      - {source: db_migrator_password, target: mysql_migrator_password}
+      - {source: db_backup_password, target: mysql_backup_password}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./infra/mysql/init-users.sh:/docker-entrypoint-initdb.d/20-vetmanager-users.sh:ro
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=128m"]
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 1g
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$(cat /run/secrets/mysql_app_password)" mysql --protocol=TCP -h127.0.0.1 -uvet_app --database="$$MYSQL_DATABASE" -Nse "SELECT 1"']
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 12
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  backend:
+    <<: *backend
+    secrets:
+      - {source: db_app_password, target: VET_DB_PASSWORD}
+      - {source: jwt_key, target: VET_JWT_KEY}
+    networks: [web, data]
+    restart: unless-stopped
+    depends_on:
+      mysql: {condition: service_healthy}
+
+  frontend:
+    image: vetmanager/frontend:${VET_IMAGE_TAG:-phase31}
+    build: {context: ./frontend}
+    user: "101:101"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,uid=101,gid=101"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    networks: [web]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  proxy:
+    image: vetmanager/proxy:${VET_IMAGE_TAG:-phase31}
+    build: {context: ./infra/nginx}
+    user: "101:101"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,uid=101,gid=101"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    ports:
+      - "${VET_BIND_ADDRESS:-127.0.0.1}:${VET_HTTPS_PORT:-8443}:8443"
+    secrets:
+      - {source: tls_certificate, target: tls_certificate}
+      - {source: tls_private_key, target: tls_private_key}
+    networks: [edge, web]
+    restart: unless-stopped
+    depends_on:
+      frontend: {condition: service_healthy}
+      backend: {condition: service_healthy}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  migrate:
+    <<: *backend
+    profiles: [tools]
+    command: [migrate]
+    environment:
+      <<: *backend-env
+      VET_FLYWAY_USER: vet_migrator
+    secrets:
+      - {source: db_migrator_password, target: VET_FLYWAY_PASSWORD}
+    networks: [data]
+    restart: "no"
+    healthcheck: {disable: true}
+    depends_on:
+      mysql: {condition: service_healthy}
+
+  bootstrap:
+    <<: *backend
+    profiles: [tools]
+    command: [bootstrap]
+    environment:
+      <<: *backend-env
+      VET_BOOTSTRAP_LOGIN: ${VET_BOOTSTRAP_LOGIN:-vetadmin}
+    secrets:
+      - {source: db_app_password, target: VET_DB_PASSWORD}
+      - {source: jwt_key, target: VET_JWT_KEY}
+      - {source: bootstrap_password, target: VET_BOOTSTRAP_PASSWORD}
+    networks: [data]
+    restart: "no"
+    healthcheck: {disable: true}
+    depends_on:
+      mysql: {condition: service_healthy}
+
+networks:
+  edge: {}
+  web: {internal: true}
+  data: {internal: true}
+volumes:
+  mysql_data: {}
+secrets:
+  db_root_password: {file: "${SECRETS_DIR:-./.secrets/local}/db_root_password"}
+  db_app_password: {file: "${SECRETS_DIR:-./.secrets/local}/db_app_password"}
+  db_migrator_password: {file: "${SECRETS_DIR:-./.secrets/local}/db_migrator_password"}
+  db_backup_password: {file: "${SECRETS_DIR:-./.secrets/local}/db_backup_password"}
+  jwt_key: {file: "${SECRETS_DIR:-./.secrets/local}/jwt_key"}
+  bootstrap_password: {file: "${SECRETS_DIR:-./.secrets/local}/bootstrap_password"}
+  tls_certificate: {file: "${SECRETS_DIR:-./.secrets/local}/tls.crt"}
+  tls_private_key: {file: "${SECRETS_DIR:-./.secrets/local}/tls.key"}

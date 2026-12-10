@@ -1,0 +1,28 @@
+# REVIEW TEMPLATE. Never apply without approved host/domain/release and backups.
+# Requires Compose >= 2.24.4 for !override. Paths resolve from the first (root) compose file.
+services:
+  backend:
+    image: ${VET_BACKEND_IMAGE:?Set verified registry image with digest}
+    build: !reset null
+    environment:
+      VET_AUTH_ALLOWED_ORIGINS: ${VET_ORIGIN:?Set approved HTTPS origin}
+  frontend:
+    image: ${VET_FRONTEND_IMAGE:?Set verified registry image with digest}
+    build: !reset null
+  proxy:
+    image: ${VET_PROXY_IMAGE:?Set verified registry image with digest}
+    build: !reset null
+    ports: !override
+      - "0.0.0.0:80:8080"
+      - "0.0.0.0:443:8443"
+    volumes:
+      - ${VET_NGINX_CONFIG:?Set reviewed host Nginx config}:/etc/nginx/nginx.conf:ro
+      - ${VET_ACME_DIR:?Set host ACME webroot}:/var/www/acme:ro
+  migrate:
+    image: ${VET_BACKEND_IMAGE:?Set verified registry image with digest}
+    build: !reset null
+  bootstrap:
+    image: ${VET_BACKEND_IMAGE:?Set verified registry image with digest}
+    build: !reset null
+    environment:
+      VET_AUTH_ALLOWED_ORIGINS: ${VET_ORIGIN:?Set approved HTTPS origin}

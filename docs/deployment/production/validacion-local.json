@@ -1,0 +1,45 @@
+{
+  "verifiedAt": "2026-11-06T23:54:45.110841+00:00",
+  "checks": [
+    {
+      "check": "Compose production merge: 80/443 only, no DB/backend publication, no server builds, same backend jobs",
+      "passed": true
+    },
+    {
+      "check": "ACME bootstrap: HTTP only, no TLS secrets or app dependencies",
+      "passed": true
+    },
+    {
+      "check": "Missing approved image references fail closed",
+      "passed": true
+    },
+    {
+      "check": "Bash syntax only: backup.example.sh",
+      "passed": true
+    },
+    {
+      "check": "Bash syntax only: initialize-secrets.example.sh",
+      "passed": true
+    },
+    {
+      "check": "Bash syntax only: install-certificate.example.sh",
+      "passed": true
+    },
+    {
+      "check": "Nginx syntax only: nginx.production.conf.example",
+      "passed": true
+    },
+    {
+      "check": "Nginx syntax only: nginx.acme-bootstrap.conf.example",
+      "passed": true
+    }
+  ],
+  "realDeployment": false,
+  "serverConnections": false,
+  "dnsChanges": false,
+  "certificateIssuance": false,
+  "migrationsExecuted": false,
+  "backupProviderTested": false,
+  "systemdRuntimeTested": false,
+  "limitations": "Local cached phase31 images, no network/ports, nginx -t and bash -n only; dummy registry references used for model validation. This does not prove Ubuntu/DNS/TLS/offsite restoration."
+}

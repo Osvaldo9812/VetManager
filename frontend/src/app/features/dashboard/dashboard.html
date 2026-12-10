@@ -1,0 +1,111 @@
+<header class="intro">
+  <div>
+    <p class="eyebrow">PANEL DE LA CLÍNICA</p>
+    <h1>Inicio</h1>
+    <p>Resumen de agenda, prevención e inventario.</p>
+  </div>
+  <vet-status-label tone="info">Datos de demostración</vet-status-label>
+</header>
+
+<section class="grid" aria-label="Indicadores de demostración">
+  @for (statistic of statistics; track statistic.label) {
+    <mat-card appearance="outlined" class="stat">
+      <mat-card-content>
+        <span class="icon-box"><svg aria-hidden="true"><use [attr.href]="'icons.svg#' + statistic.icon" /></svg></span>
+        <h2>{{ statistic.label }}</h2>
+        <strong>{{ statistic.value }}</strong>
+        <p>{{ statistic.detail }}</p>
+      </mat-card-content>
+    </mat-card>
+  }
+</section>
+
+<div class="grid">
+  <mat-card appearance="outlined" class="wide">
+    <mat-card-content>
+      <h2>Citas por día</h2>
+      <p class="section-note">Semana de demostración</p>
+      <vet-dashboard-chart [points]="weeklyAppointments" />
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="narrow">
+    <mat-card-content>
+      <h2>Estados de citas</h2>
+      <p class="section-note">Distribución del día de ejemplo</p>
+      <vet-dashboard-chart [points]="appointmentStates" [horizontal]="true" />
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="wide appointments">
+    <mat-card-content>
+      <div class="section-heading">
+        <div><h2 id="upcoming-title">Próximas citas</h2><p>Selección de la agenda de ejemplo</p></div>
+        <a mat-button routerLink="/agenda">Ver agenda</a>
+      </div>
+      <table mat-table [dataSource]="upcomingAppointments" aria-labelledby="upcoming-title">
+        <ng-container matColumnDef="time">
+          <th mat-header-cell *matHeaderCellDef scope="col">Hora</th>
+          <td mat-cell *matCellDef="let appointment">{{ appointment.time }}</td>
+        </ng-container>
+        <ng-container matColumnDef="reference">
+          <th mat-header-cell *matHeaderCellDef scope="col">Referencia</th>
+          <td mat-cell *matCellDef="let appointment">{{ appointment.reference }}</td>
+        </ng-container>
+        <ng-container matColumnDef="visit">
+          <th mat-header-cell *matHeaderCellDef scope="col">Visita</th>
+          <td mat-cell *matCellDef="let appointment">
+            {{ appointment.reason }}<small>{{ appointment.professional }}</small>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="state">
+          <th mat-header-cell *matHeaderCellDef scope="col">Estado</th>
+          <td mat-cell *matCellDef="let appointment">
+            <vet-status-label [tone]="appointment.state === 'Confirmada' ? 'info' : 'neutral'">{{ appointment.state }}</vet-status-label>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let appointment; columns: columns"></tr>
+      </table>
+      <ul class="appointment-list" aria-labelledby="upcoming-title">
+        @for (appointment of upcomingAppointments; track appointment.reference) {
+          <li>
+            <div class="appointment-top">
+              <strong>{{ appointment.time }} · {{ appointment.reference }}</strong>
+              <vet-status-label [tone]="appointment.state === 'Confirmada' ? 'info' : 'neutral'">{{ appointment.state }}</vet-status-label>
+            </div>
+            <p>{{ appointment.reason }}</p>
+            <small>{{ appointment.professional }}</small>
+          </li>
+        }
+      </ul>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="narrow">
+    <mat-card-content>
+      <h2>Actividad reciente</h2>
+      <p class="section-note">Eventos simulados</p>
+      <ul class="activity">
+        @for (event of recentActivity; track event.time) {
+          <li>
+            <span class="icon-box"><svg aria-hidden="true"><use [attr.href]="'icons.svg#' + event.icon" /></svg></span>
+            <div><strong>{{ event.title }}</strong><small>{{ event.detail }}</small><small>{{ event.time }}</small></div>
+          </li>
+        }
+      </ul>
+    </mat-card-content>
+  </mat-card>
+</div>
+
+<footer class="service-status">
+  @let state = state$ | async;
+  <span aria-live="polite">
+    @switch (state) {
+      @case ('up') { <vet-status-label tone="success">API disponible</vet-status-label> }
+      @case ('unavailable') { <vet-status-label tone="error">API no disponible</vet-status-label> }
+      @default { <vet-status-label>Comprobando conexión…</vet-status-label> }
+    }
+  </span>
+  <button mat-button type="button" [disabled]="state === 'loading'" (click)="retry()">Volver a comprobar</button>
+</footer>

@@ -1,0 +1,5 @@
+# Install as /etc/vetmanager/site.conf, root:root 0600; values are not credentials.
+VET_DOMAIN=vet.example.com
+VET_RELEASE_LINK=/srv/vetmanager/current
+VET_PRODUCTION_ENV=/etc/vetmanager/production.env
+VET_SECRETS_DIR=/etc/vetmanager/secrets

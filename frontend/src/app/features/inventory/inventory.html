@@ -1,0 +1,228 @@
+<header><h1>Farmacia e inventario</h1><p>Catálogo, existencias por lote y trazabilidad de movimientos</p></header>
+@if(error){<p class="error" role="alert">{{error}}</p>}
+<p aria-live="polite">{{busy?'Procesando…':notice}}</p>
+
+<mat-card appearance="outlined"><mat-card-content>
+  <div class="heading"><h2>Catálogo y reporte de existencias</h2>
+    @if(canCatalog()){<button mat-flat-button type="button" [disabled]="busy" (click)="start()">Agregar producto</button>}
+  </div>
+  <div class="actions">
+    <mat-form-field appearance="outline"><mat-label>Buscar por nombre o SKU</mat-label><input matInput [(ngModel)]="query" maxlength="120" (keyup.enter)="filter()"></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Estado de producto</mat-label><select matNativeControl [(ngModel)]="state" (ngModelChange)="filter()">
+      <option value="ACTIVE">Activos</option><option value="INACTIVE">Inactivos</option><option value="ALL">Todos</option>
+    </select></mat-form-field>
+    <button mat-button type="button" (click)="filter()">Buscar</button>
+    @if(canExport()){<button mat-stroked-button type="button" [disabled]="busy" (click)="export()">Descargar reporte CSV del filtro</button>}
+  </div>
+  <div class="patient-grid">@for(product of products;track product.id){
+    <article class="patient"><h3>{{product.name}}</h3><p>{{product.sku}} · {{product.active?'Activo':'Inactivo'}}</p>
+      <p>Total {{product.total}} {{product.unit}} · Disponible {{product.available}} {{product.unit}}</p>
+      <p>Mínimo configurado {{product.minimum}} {{product.unit}}</p>
+      @if(product.requiresPrescription){<p>Producto marcado para dispensación con receta</p>}
+      <div class="actions"><button mat-button type="button" [disabled]="busy" (click)="open(product.id)">Abrir producto</button>
+        @if(canCatalog()){<button mat-button type="button" [disabled]="busy" (click)="start(product)">Editar producto</button>}</div>
+    </article>
+  }@empty{<p>Sin productos para este filtro.</p>}</div>
+  <div class="actions"><button mat-button type="button" [disabled]="busy||page===0" (click)="pageBy(-1)">Anterior</button>
+    <button mat-button type="button" [disabled]="busy||!more" (click)="pageBy(1)">Siguiente</button></div>
+</mat-card-content></mat-card>
+
+@if(editing&&canCatalog()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>{{editingId?'Editar producto':'Alta de producto'}}</h2>
+    <form #productForm="ngForm" (ngSubmit)="saveProduct(productForm)">
+      <fieldset [disabled]="busy"><legend>Datos de catálogo</legend>
+        <div class="grid">
+          <mat-form-field appearance="outline"><mat-label>SKU</mat-label><input matInput name="sku" [(ngModel)]="product.sku" pattern="[A-Z0-9][A-Z0-9_-]{0,79}" [readonly]="!!editingId" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput name="productName" [(ngModel)]="product.name" maxlength="255" required></mat-form-field><label>Clasificación de medicamento <select name="medication" [(ngModel)]="product.medication"><option [ngValue]="null">Sin clasificar</option><option [ngValue]="true">Medicamento</option><option [ngValue]="false">Otro producto</option></select></label>
+          <mat-form-field appearance="outline"><mat-label>Categoría</mat-label><select matNativeControl name="categoryId" [(ngModel)]="product.categoryId">
+            <option [ngValue]="null">Sin categoría</option>@for(category of context?.categories;track category.id){<option [value]="category.id">{{category.name}}</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Presentación</mat-label><select matNativeControl name="presentationId" [(ngModel)]="product.presentationId" (ngModelChange)="presentationChanged()">
+            <option [ngValue]="null">Sin presentación</option>@for(item of context?.presentations;track item.id){<option [value]="item.id">{{item.name}} · {{item.unitsPerPackage}} {{item.unit}} por envase</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Unidad de inventario</mat-label><input matInput name="productUnit" [(ngModel)]="product.unit" maxlength="80" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Existencia mínima</mat-label><input matInput name="minimum" [(ngModel)]="product.minimum" [pattern]="decimalPattern" maxlength="19" required vetDecimal="nonNegativeQuantity"><mat-error>Usa un valor no negativo y hasta seis decimales.</mat-error></mat-form-field>
+        </div>
+        <div class="actions"><label><input type="checkbox" name="controlled" [(ngModel)]="product.lotControlled"> Control por lote</label>
+          <label><input type="checkbox" name="requiresPrescription" [(ngModel)]="product.requiresPrescription"> Requiere receta</label>
+          <label><input type="checkbox" name="active" [(ngModel)]="product.active"> Producto activo</label></div>
+        <mat-form-field appearance="outline"><mat-label>Motivo de alta o modificación</mat-label><input matInput name="productReason" [(ngModel)]="product.reason" maxlength="255" required></mat-form-field>
+      </fieldset>
+      <div class="actions"><button mat-flat-button [disabled]="busy||productForm.invalid">Guardar producto</button>
+        <button mat-button type="button" [disabled]="busy" (click)="editing=false">Cerrar formulario</button></div>
+    </form>
+  </mat-card-content></mat-card>
+}
+
+<mat-card appearance="outlined"><mat-card-content>
+  <h2>Alertas de existencias y caducidad</h2>
+  <div class="actions"><mat-form-field appearance="outline"><mat-label>Anticipación de caducidad en días</mat-label><input matInput type="number" [(ngModel)]="alertDays" min="0" max="365" step="1"></mat-form-field>
+    <button mat-button type="button" (click)="loadAlerts()">Actualizar alertas</button></div>
+  <ul>@for(alert of alerts;track $index){
+    <li><strong>{{alertTypes[alert.type]}}</strong> · {{alert.product}} · {{alert.quantity}} {{alert.unit}}
+      @if(alert.batch){<p>Lote {{alert.batch}} · Caducidad {{alert.expiresAt}}</p>}
+      <button mat-button type="button" [disabled]="busy" (click)="open(alert.productId)">Revisar producto</button></li>
+  }@empty{<li>Sin alertas para el plazo seleccionado.</li>}</ul>
+</mat-card-content></mat-card>
+
+@if(detail;as selected){
+  <mat-card appearance="outlined" class="case"><mat-card-content>
+    <div class="heading"><h2>{{selected.product.name}} · {{selected.product.sku}}</h2>
+      <button mat-stroked-button type="button" [disabled]="busy" (click)="reload()">Actualizar saldos y reiniciar conteo</button></div>
+    <p>Total {{selected.product.total}} {{selected.product.unit}} · Utilizable {{selected.product.available}} {{selected.product.unit}}</p>
+    <h3>Lotes propios y existencias</h3>
+    <div class="patient-grid">@for(batch of selected.batches;track batch.id){
+      <article class="patient"><h4>{{batch.code}}</h4>
+        <p>{{batch.quantity}} {{selected.product.unit}} · {{batch.origin==='SIN_LOTE'?'Sin caducidad declarada':('Caducidad '+batch.expiresAt)}}</p>
+        @if(expired(batch.expiresAt)){<strong class="error">Vencido · Retiro por baja o ajuste justificado</strong>}
+      </article>
+    }@empty{<p>Sin lotes de inventario.</p>}</div>
+    @if(canCatalog()){
+      <h3>Registrar lote propio</h3>
+      <form #batchForm="ngForm" (ngSubmit)="createBatch(batchForm)">
+        <div class="grid">
+          <mat-form-field appearance="outline"><mat-label>Código de lote</mat-label><input matInput name="batchCode" [(ngModel)]="batch.code" maxlength="80" required></mat-form-field>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha de caducidad</mat-label><input matInput type="date" name="expiresAt" [(ngModel)]="batch.expiresAt" required></mat-form-field>
+        </div><button mat-stroked-button [disabled]="busy||batchForm.invalid">Crear lote con saldo inicial cero</button>
+      </form>
+    }
+  </mat-card-content></mat-card>
+
+  @if(canMove()){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Entrada de existencias</h2><p>Cantidades expresadas en {{selected.product.unit}}</p>
+      <form #entryForm="ngForm" (ngSubmit)="recordEntry(entryForm)">
+        <fieldset [disabled]="busy"><legend>Recepción y trazabilidad</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Lote de entrada</mat-label><select matNativeControl name="entryBatch" [(ngModel)]="entry.batchId" (ngModelChange)="entryKey=uuid()" [required]="selected.product.lotControlled">
+              <option value="">Registro sin lote, si el producto lo permite</option>
+              @for(batch of selected.batches;track batch.id){<option [value]="batch.id">{{batch.code}} · {{batch.expiresAt||'Sin caducidad'}}</option>}
+            </select></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><select matNativeControl name="entrySupplier" [(ngModel)]="entry.supplierId" (ngModelChange)="entryKey=uuid()">
+              <option value="">No informado o saldo inicial</option>@for(supplier of context?.suppliers;track supplier.id){@if(supplier.active){<option [value]="supplier.id">{{supplier.name}}</option>}}
+            </select></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Cantidad recibida</mat-label><input matInput name="entryQuantity" [(ngModel)]="entry.quantity" (ngModelChange)="entryKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+          </div>
+          <mat-form-field appearance="outline"><mat-label>Motivo y referencia de recepción</mat-label><input matInput name="entryReason" [(ngModel)]="entry.reason" (ngModelChange)="entryKey=uuid()" maxlength="255" required></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||entryForm.invalid">Registrar entrada</button>
+      </form>
+    </mat-card-content></mat-card>
+
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Salida de inventario</h2><p>Cantidades expresadas en {{selected.product.unit}}</p>
+      <form #outForm="ngForm" (ngSubmit)="recordOut(outForm)">
+        <fieldset [disabled]="busy"><legend>Motivo, lote y cantidad</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Tipo de salida</mat-label><select matNativeControl name="outPurpose" [(ngModel)]="out.purpose" (ngModelChange)="outChanged()">
+              <option value="CONSUMPTION">Consumo interno</option><option value="SALE">Salida por venta</option><option value="DISPOSAL">Baja física</option>
+            </select></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Selección de lote</mat-label><select matNativeControl name="outBatch" [(ngModel)]="out.batchId" (ngModelChange)="outChanged()" [required]="out.purpose==='DISPOSAL'">
+              <option value="">FEFO al confirmar, para lotes utilizables</option>
+              @for(batch of selected.batches;track batch.id){<option [value]="batch.id">{{batch.code}} · {{batch.quantity}} {{selected.product.unit}} · {{batch.expiresAt||'Sin caducidad'}}</option>}
+            </select></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Cantidad de salida</mat-label><input matInput name="outQuantity" [(ngModel)]="out.quantity" (ngModelChange)="outChanged()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+          </div>
+          <mat-form-field appearance="outline"><mat-label>Motivo o referencia de salida</mat-label><input matInput name="outReason" [(ngModel)]="out.reason" (ngModelChange)="outKey=uuid()" maxlength="255" required></mat-form-field>
+        </fieldset>
+        <div class="actions"><button mat-stroked-button type="button" [disabled]="busy||outForm.invalid||out.purpose==='DISPOSAL'" (click)="suggest()">Consultar sugerencia FEFO</button>
+          <button mat-flat-button [disabled]="busy||outForm.invalid">Confirmar salida</button></div>
+      </form>
+      <ul>@for(item of suggestions;track item.batchId){<li>{{item.batch}} · {{item.quantity}} {{selected.product.unit}} · {{item.expiresAt||'Sin caducidad'}}</li>}</ul>
+    </mat-card-content></mat-card>
+  }
+  @if(canAdjust()){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Ajuste por conteo físico</h2>
+      <form #adjustmentForm="ngForm" (ngSubmit)="recordAdjustment(adjustmentForm)">
+        <fieldset [disabled]="busy"><legend>Conteo e identificación del ajuste</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Lote contado</mat-label><select matNativeControl name="adjustmentBatch" [(ngModel)]="adjustment.batchId" (ngModelChange)="adjustmentSelected()" required>
+              <option value="">Selecciona un lote</option>@for(batch of selected.batches;track batch.id){<option [value]="batch.id">{{batch.code}}</option>}
+            </select></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Cantidad física contada</mat-label><input matInput name="counted" [(ngModel)]="adjustment.counted" (ngModelChange)="adjustmentKey=uuid()" [pattern]="decimalPattern" maxlength="19" required vetDecimal="nonNegativeQuantity"><mat-error>Usa un valor no negativo y hasta seis decimales.</mat-error></mat-form-field>
+          </div>
+          @if(adjustment.batchId){<p>Saldo al seleccionar {{adjustment.observed}} {{selected.product.unit}}</p>}
+          <mat-form-field appearance="outline"><mat-label>Justificación del ajuste</mat-label><input matInput name="adjustmentReason" [(ngModel)]="adjustment.reason" (ngModelChange)="adjustmentKey=uuid()" maxlength="255" required></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||adjustmentForm.invalid">Registrar ajuste compensatorio</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Movimientos recientes del producto</h2>
+    @for(move of selected.movements;track move.id){
+      <article class="entry"><h3>{{types[move.type]}} · {{move.delta}} {{move.unit}}</h3>
+        <p>Lote {{move.batch}} · Antes {{move.before}} · Después {{move.after}}</p>
+        <p>{{move.actor}} · {{move.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p><p>{{move.reason}}</p>
+        @if(move.supplier){<p>Proveedor {{move.supplier}}</p>}
+        @if(move.applicationId){<p>Aplicación clínica #{{move.applicationId}}</p>}
+      </article>
+    }@empty{<p>Sin movimientos registrados.</p>}
+    <h2>Cambios de catálogo</h2>
+    @for(change of selected.changes;track change.id){
+      <article class="entry"><p>{{change.actor}} · {{change.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{change.reason}}</p>
+        @if(change.before){<p>Antes {{change.before.name}} · {{change.before.unit}} · Mínimo {{change.before.minimum}} · {{change.before.active?'Activo':'Inactivo'}}</p>}
+        <p>Después {{change.after.name}} · {{change.after.unit}} · Mínimo {{change.after.minimum}} · {{change.after.active?'Activo':'Inactivo'}}</p></article>
+    }
+  </mat-card-content></mat-card>
+}
+
+@if(lastOperation.length){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Última operación confirmada</h2>
+    <ul>@for(move of lastOperation;track move.id){<li>{{move.product}} · {{move.batch}} · {{move.delta}} {{move.unit}} · Saldo {{move.after}} · {{move.actor}}</li>}</ul>
+  </mat-card-content></mat-card>
+}
+
+<mat-card appearance="outlined"><mat-card-content>
+  <h2>Historial de movimientos</h2>
+  <div class="actions">
+    <mat-form-field appearance="outline"><mat-label>Filtrar por producto del catálogo visible</mat-label><select matNativeControl [(ngModel)]="historyProduct" (ngModelChange)="historyBatch='';filterMovements()">
+      <option value="">Todos los productos</option>@for(product of products;track product.id){<option [value]="product.id">{{product.name}} · {{product.sku}}</option>}
+    </select></mat-form-field>
+    @if(detail){<button mat-button type="button" (click)="historyProduct=detail.product.id;historyBatch='';filterMovements()">Historial del producto abierto</button>}
+  </div>
+  @for(move of movements;track move.id){
+    <article class="entry"><h3>{{move.product}} · {{types[move.type]}}</h3>
+      <p>{{move.delta}} {{move.unit}} · Lote {{move.batch}} · {{move.before}} → {{move.after}}</p>
+      <p>{{move.actor}} · {{move.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{move.reason}}</p>
+    </article>
+  }@empty{<p>Sin movimientos visibles para el filtro.</p>}
+  <div class="actions"><button mat-button type="button" [disabled]="busy||movementPage===0" (click)="movementsBy(-1)">Anterior</button>
+    <button mat-button type="button" [disabled]="busy||!moreMovements" (click)="movementsBy(1)">Siguiente</button></div>
+</mat-card-content></mat-card>
+
+@if(canCatalog()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Categorías y presentaciones</h2>
+    <form #categoryForm="ngForm" (ngSubmit)="saveCategory(categoryForm)">
+      <mat-form-field appearance="outline"><mat-label>Nombre de categoría</mat-label><input matInput name="categoryName" [(ngModel)]="category" maxlength="120" required></mat-form-field>
+      <button mat-stroked-button [disabled]="busy||categoryForm.invalid">Agregar categoría</button>
+    </form>
+    <form #presentationForm="ngForm" (ngSubmit)="savePresentation(presentationForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Nombre de presentación</mat-label><input matInput name="presentationName" [(ngModel)]="presentation.name" maxlength="120" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Unidad base</mat-label><input matInput name="presentationUnit" [(ngModel)]="presentation.unit" maxlength="80" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Unidades base por envase</mat-label><input matInput name="unitsPerPackage" [(ngModel)]="presentation.unitsPerPackage" [pattern]="decimalPattern" maxlength="19" required vetDecimal="quantity"><mat-error>Usa una cantidad mayor que cero y hasta seis decimales.</mat-error></mat-form-field>
+      </div><button mat-stroked-button [disabled]="busy||presentationForm.invalid">Agregar presentación</button>
+    </form>
+    <h2>Proveedores</h2>
+    <button mat-button type="button" [disabled]="busy" (click)="editSupplier(null)">Nuevo proveedor</button>
+    <ul>@for(supplier of context?.suppliers;track supplier.id){<li>{{supplier.name}} · {{supplier.active?'Activo':'Inactivo'}}
+      <button mat-button type="button" [disabled]="busy" (click)="editSupplier(supplier)">Editar proveedor</button></li>}</ul>
+    <form #supplierForm="ngForm" (ngSubmit)="saveSupplier(supplierForm)">
+      <fieldset [disabled]="busy"><legend>{{supplierId?'Editar proveedor':'Registrar proveedor'}}</legend>
+        <div class="grid">
+          <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput name="supplierName" [(ngModel)]="supplier.name" maxlength="160" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Teléfono internacional o local</mat-label><input matInput name="supplierPhone" [(ngModel)]="supplier.phone" pattern="\+?[0-9]{7,15}"></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Correo</mat-label><input matInput type="email" email name="supplierEmail" [(ngModel)]="supplier.email" maxlength="254"></mat-form-field>
+        </div>
+        <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><textarea matInput name="supplierAddress" [(ngModel)]="supplier.address" maxlength="500"></textarea></mat-form-field>
+        <label><input type="checkbox" name="supplierActive" [(ngModel)]="supplier.active"> Proveedor activo</label>
+        <mat-form-field appearance="outline"><mat-label>Motivo de alta o cambio</mat-label><input matInput name="supplierReason" [(ngModel)]="supplier.reason" maxlength="255" required></mat-form-field>
+      </fieldset><button mat-flat-button [disabled]="busy||supplierForm.invalid">Guardar proveedor</button>
+    </form>
+  </mat-card-content></mat-card>
+}

@@ -1,0 +1,92 @@
+{
+  "verifiedAt": "2026-11-06T23:14:10.704490+00:00",
+  "project": "vetmanager31-c98b416f",
+  "origin": "https://localhost:38443",
+  "volume": "vetmanager31-c98b416f_mysql_data",
+  "restoreDatabase": "vetmanager_restore_ef825f932e",
+  "syntheticOwnerId": 1,
+  "syntheticPetId": 1,
+  "cases": [
+    {
+      "case": "HTTPS reverse proxy, readiness and SPA deep link",
+      "passed": true
+    },
+    {
+      "case": "Four healthy services, non-root processes and isolated ports",
+      "passed": true
+    },
+    {
+      "case": "No generated credentials in image environment/history",
+      "passed": true
+    },
+    {
+      "case": "Explicit RBAC assignment to a synthetic receptionist",
+      "passed": true
+    },
+    {
+      "case": "JWT login and synthetic owner/patient persistence through REST",
+      "passed": true
+    },
+    {
+      "case": "Restart all services and recover persisted patient",
+      "passed": true
+    },
+    {
+      "case": "Recreate MySQL container while retaining the same volume and data",
+      "passed": true
+    },
+    {
+      "case": "Logical dump restored into a new database; source, links and UTF-8 preserved",
+      "passed": true
+    },
+    {
+      "case": "Runtime SQL user cannot create schema objects",
+      "passed": true
+    },
+    {
+      "case": "Synthetic operator deactivated after verification",
+      "passed": true
+    }
+  ],
+  "volumesDeleted": false,
+  "productionUsed": false,
+  "tls": "self-signed localhost lab only",
+  "mysqlProcessUid": "999",
+  "browserSmoke": "passed: Edge login, users route, logout",
+  "migrationsRepeat": "21 validated, no changes necessary",
+  "preexistingVolumesPreserved": 10,
+  "preexistingServicesPreserved": true,
+  "readinessProxyRateLimit": "200 and 429 observed",
+  "unitTests": 52,
+  "securityIntegrationTests": 8,
+  "ddlDenialCode": 1142,
+  "images": [
+    {
+      "service": "backend",
+      "id": "sha256:87346663c414e0d88ed9526ad6b6d25740cba446197c0ef38ee96037588b9894",
+      "bytes": 164063368,
+      "runtimeUser": "10001:10001"
+    },
+    {
+      "service": "frontend",
+      "id": "sha256:fb9edb177973d4144da984a92592106e816d433e95a2bd48e7c0dd92c5962c27",
+      "bytes": 26164888,
+      "runtimeUser": "101:101"
+    },
+    {
+      "service": "proxy",
+      "id": "sha256:216b9672f7524bfa78cf270dbcfa59f5ab54950eac2ca7129986dae7b201c89a",
+      "bytes": 25585811,
+      "runtimeUser": "101:101"
+    }
+  ],
+  "finalizedAt": "2026-11-06T23:25:17.398087+00:00",
+  "secretOverwriteRefused": true,
+  "nginxConfigValidation": "passed: proxy and frontend",
+  "finalHealth": {
+    "mysql": "healthy",
+    "backend": "healthy",
+    "frontend": "healthy",
+    "proxy": "healthy"
+  }
+}

@@ -1,0 +1,22 @@
+.env
+.env.*
+!.env.example
+.secrets/
+backups/
+output/docker/
+output/production/
+
+# Local artifacts and credentials must never enter repository history.
+/output/
+__pycache__/
+*.py[cod]
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.dump
+*.sql.gz
+.DS_Store
+Thumbs.db

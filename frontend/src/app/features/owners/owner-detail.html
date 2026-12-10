@@ -1,0 +1,70 @@
+<a mat-button routerLink="/propietarios">Volver a propietarios</a>
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (busy()) { <p role="status">Cargando propietario…</p> }
+@if (details(); as detail) {
+  <header class="heading">
+    <div>
+      <h1>{{ detail.owner.firstName }} {{ detail.owner.lastName }}</h1>
+      <vet-status-label [tone]="detail.owner.active ? 'success' : 'neutral'">{{ detail.owner.active ? 'Activo' : 'Archivado' }}</vet-status-label>
+    </div>
+    <div class="actions">
+      @if (detail.owner.active && canWrite()) { <a mat-flat-button [routerLink]="['/propietarios', detail.owner.id, 'editar']">Editar</a> }
+      @if (detail.owner.active && canArchive()) {
+        <button mat-button type="button" [disabled]="busy() || hasActivePets()" (click)="confirmation.set(true)">Archivar</button>
+      }
+    </div>
+  </header>
+  @if (detail.owner.active && canArchive() && hasActivePets()) {
+    <p class="note">Resuelve los vínculos vigentes con mascotas antes de archivar.</p>
+  }
+  @if (confirmation()) {
+    <mat-card appearance="outlined" class="panel">
+      <mat-card-content>
+        <h2>Confirmar archivo</h2>
+        <p>El propietario dejará de aparecer entre los activos. Su ficha y su historial seguirán disponibles.</p>
+        <div class="actions">
+          <button mat-flat-button type="button" [disabled]="busy()" (click)="archive()">Confirmar archivo</button>
+          <button mat-button type="button" [disabled]="busy()" (click)="confirmation.set(false)">Cancelar</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+  <div class="details">
+    <mat-card appearance="outlined" class="panel">
+      <mat-card-content>
+        <h2>Datos de contacto</h2>
+        <dl>
+          <dt>Teléfono</dt><dd>{{ detail.owner.phone || 'Sin registrar' }}</dd>
+          <dt>Correo</dt><dd>{{ detail.owner.email || 'Sin registrar' }}</dd>
+          <dt>Dirección</dt><dd>{{ detail.address || 'Sin registrar' }}</dd>
+          <dt>Contacto de emergencia</dt><dd>{{ detail.emergencyName || 'Sin registrar' }}
+            @if (detail.emergencyPhone) { <small>{{ detail.emergencyPhone }}</small> }
+          </dd>
+          <dt>Fecha de registro (UTC)</dt><dd>{{ detail.owner.registeredAt | date:'dd/MM/yyyy':'UTC' }}</dd>
+          @if (detail.archivedAt) {
+            <dt>Fecha de archivo (UTC)</dt><dd>{{ detail.archivedAt | date:'dd/MM/yyyy':'UTC' }}</dd>
+          }
+        </dl>
+      </mat-card-content>
+    </mat-card>
+    <mat-card appearance="outlined" class="panel">
+      <mat-card-content>
+        <h2>Historial de mascotas</h2>
+        @if (detail.pets.length) {
+          <ul class="history">
+            @for (link of detail.pets; track link.id) {
+              <li>
+                <div><strong>{{ link.name }}</strong><small>{{ link.code }} · {{ link.species }}</small>
+                  <small>{{ link.from | date:'dd/MM/yyyy':'UTC' }} a {{ link.until ? (link.until | date:'dd/MM/yyyy':'UTC') : 'la actualidad' }} (UTC)</small>
+                </div>
+                <vet-status-label [tone]="link.until ? 'neutral' : 'info'">{{ link.until ? 'Histórico' : 'Vigente' }}</vet-status-label>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p>Este propietario todavía no tiene vínculos registrados.</p>
+        }
+      </mat-card-content>
+    </mat-card>
+  </div>
+}

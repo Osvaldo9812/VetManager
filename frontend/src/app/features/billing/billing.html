@@ -1,0 +1,104 @@
+<header><h1>Facturación electrónica · México</h1><p>Preparación fiscal, solicitudes y trazabilidad</p></header>
+@if(error){<p class="error" role="alert">{{error}}</p>}<p aria-live="polite">{{busy?'Procesando…':notice}}</p>
+<mat-card appearance="outlined"><mat-card-content>
+ <h2>{{context?.environment==='TEST'?'ENTORNO DE PRUEBAS · SIN VALIDEZ FISCAL':'PRODUCCIÓN NO HABILITADA'}}</h2>
+ <p>{{context?.notice}}</p><p>Proveedor {{context?.provider}} · Ambiente {{context?.environment}} · {{context?.productionReady?'Conexión homologada':'No autorizado para emitir CFDI reales'}}</p>
+ <p>Catálogos {{context?.catalogs?.release}} · Verificados el {{context?.catalogs?.retrievedOn}}. No se requieren certificados ni credenciales para la prueba local.</p>
+</mat-card-content></mat-card>
+
+@if(can('BILLING_CONFIG')){
+<mat-card appearance="outlined"><mat-card-content><h2>Datos del emisor</h2><p>Captura los datos reales declarados ante SAT cuando corresponda. No cargues e.firma, CSD ni contraseñas aquí.</p>
+ <form #issuerForm="ngForm" (ngSubmit)="saveIssuer(issuerForm)"><fieldset [disabled]="busy"><legend>Identidad fiscal de la clínica</legend><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>RFC emisor</mat-label><input matInput name="issuerRfc" [(ngModel)]="issuer.rfc" pattern="[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}" maxlength="13" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Nombre fiscal exacto del emisor</mat-label><input matInput name="issuerName" [(ngModel)]="issuer.name" maxlength="254" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Código postal de expedición</mat-label><input matInput name="issuerPostal" [(ngModel)]="issuer.postalCode" pattern="[0-9]{5}" maxlength="5" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Régimen del emisor</mat-label><select matNativeControl name="issuerRegime" [(ngModel)]="issuer.regime" required><option value="">Seleccionar</option>@for(r of context?.catalogs?.c_RegimenFiscal??[];track r.code){<option [value]="r.code">{{r.code}} · {{r.name}}</option>}</select></mat-form-field>
+ </div><mat-form-field appearance="outline"><mat-label>Motivo de configuración</mat-label><input matInput name="issuerReason" [(ngModel)]="issuerReason" maxlength="255" required></mat-form-field>
+ </fieldset><button mat-flat-button [disabled]="busy||issuerForm.invalid">Guardar emisor sin certificados</button></form>
+</mat-card-content></mat-card>}
+
+<mat-card appearance="outlined"><mat-card-content>
+ <div class="heading"><h2>Datos fiscales de clientes</h2>@if(can('BILLING_WRITE')){<button mat-flat-button [disabled]="busy" (click)="editClient(null)">Nuevo perfil fiscal</button>}</div>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar nombre fiscal o RFC</mat-label><input matInput [(ngModel)]="clientQuery" maxlength="120" (keyup.enter)="filterClients()"></mat-form-field><button mat-button (click)="filterClients()">Buscar perfiles</button></div>
+ <div class="patient-grid">@for(c of clients;track c.id){<article class="patient"><h3>{{c.fiscal.name}}</h3><p>{{c.fiscal.rfc}} · CP {{c.fiscal.postalCode}} · Régimen {{c.fiscal.regime}} · Uso {{c.usage}}</p><p>{{c.active?'Activo':'Inactivo'}} · Propietario #{{c.ownerId}}</p>@if(can('BILLING_WRITE')){<button mat-button [disabled]="busy" (click)="editClient(c)">Editar perfil {{c.id}}</button>}</article>}@empty{<p>Sin perfiles para esta búsqueda.</p>}</div>
+ <div class="actions"><button mat-button [disabled]="busy||clientPage===0" (click)="clientsBy(-1)">Anterior perfiles</button><button mat-button [disabled]="busy||!moreClients" (click)="clientsBy(1)">Siguiente perfiles</button></div>
+ @if(clientEditing&&can('BILLING_WRITE')){
+ <form #clientForm="ngForm" (ngSubmit)="saveClient(clientForm)"><fieldset [disabled]="busy"><legend>Receptor fiscal</legend>
+ <p>El correo es opcional. No se exige cargar constancia de situación fiscal. La validación de formato no confirma inscripción ni datos ante SAT.</p>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar propietario por nombre</mat-label><input matInput name="ownerQuery" [(ngModel)]="ownerQuery" maxlength="120"></mat-form-field><button mat-button type="button" (click)="findOwners()">Buscar propietario</button></div>
+ <div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Propietario asociado</mat-label><select matNativeControl name="owner" [(ngModel)]="client.ownerId" [disabled]="!!clientId" required><option value="">Seleccionar</option>@if(clientId){<option [value]="client.ownerId">Propietario #{{client.ownerId}}</option>}@for(o of owners;track o.id){<option [value]="o.id">{{o.name}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>RFC del receptor</mat-label><input matInput name="clientRfc" [(ngModel)]="client.fiscal.rfc" (ngModelChange)="client.usage=''" pattern="[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}" maxlength="13" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Nombre o razón social exactos</mat-label><input matInput name="clientName" [(ngModel)]="client.fiscal.name" maxlength="254" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Código postal fiscal</mat-label><input matInput name="clientPostal" [(ngModel)]="client.fiscal.postalCode" pattern="[0-9]{5}" maxlength="5" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Régimen del receptor</mat-label><select matNativeControl name="clientRegime" [(ngModel)]="client.fiscal.regime" (ngModelChange)="client.usage=''" required><option value="">Seleccionar</option>@for(r of context?.catalogs?.c_RegimenFiscal??[];track r.code){<option [value]="r.code">{{r.code}} · {{r.name}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Uso CFDI compatible solicitado por el receptor</mat-label><select matNativeControl name="clientUsage" [(ngModel)]="client.usage" required><option value="">Seleccionar</option>@for(u of clientUsages();track u.code){<option [value]="u.code">{{u.code}} · {{u.name}}</option>}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Correo opcional</mat-label><input matInput type="email" email name="clientEmail" [(ngModel)]="client.email" maxlength="254"></mat-form-field>
+ </div><label><input type="checkbox" name="clientActive" [(ngModel)]="client.active"> Perfil disponible para nuevos comprobantes</label>
+ <mat-form-field appearance="outline"><mat-label>Motivo del alta o corrección</mat-label><input matInput name="clientReason" [(ngModel)]="client.reason" maxlength="255" required></mat-form-field>
+ </fieldset><div class="actions"><button mat-flat-button [disabled]="busy||clientForm.invalid">Guardar perfil fiscal</button><button mat-button type="button" [disabled]="busy" (click)="clientEditing=false">Cerrar perfil</button></div></form>}
+</mat-card-content></mat-card>
+
+@if(can('BILLING_WRITE')){
+<mat-card appearance="outlined"><mat-card-content><h2>Preparar desde una venta pagada</h2>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar folio de venta o cliente</mat-label><input matInput [(ngModel)]="saleQuery" maxlength="120" (keyup.enter)="filterSales()"></mat-form-field><button mat-button (click)="filterSales()">Buscar ventas pagadas</button></div>
+ <div class="patient-grid">@for(s of sales;track s.id){<article class="patient"><h3>Venta V-{{s.id}} · {{s.customer}}</h3><p>{{s.total}} {{s.currency}} · {{s.confirmedAt|date:'short'}}</p><button mat-stroked-button [disabled]="busy" (click)="prepare(s.id)">Preparar venta {{s.id}}</button></article>}</div>
+ <div class="actions"><button mat-button [disabled]="busy||salePage===0" (click)="salesBy(-1)">Anterior ventas</button><button mat-button [disabled]="busy||!moreSales" (click)="salesBy(1)">Siguiente ventas</button></div>
+ @if(selectedSale;as sale){
+ <h3>Desglose de V-{{sale.id}} · Cobrado {{sale.total}} {{sale.currency}}</h3><p>Clasifica cada concepto según su operación. No se asignan automáticamente claves, IVA, exención ni deducibilidad a servicios veterinarios. Los totales fiscales deben conciliar con lo cobrado.</p>
+ <div class="actions"><mat-form-field appearance="outline"><mat-label>Buscar catálogo SAT</mat-label><select matNativeControl [(ngModel)]="catalogName"><option value="c_ClaveProdServ">Productos y servicios</option><option value="c_ClaveUnidad">Unidades</option></select></mat-form-field><mat-form-field appearance="outline"><mat-label>Clave o descripción SAT</mat-label><input matInput [(ngModel)]="catalogQuery" maxlength="120"></mat-form-field><button mat-button (click)="searchCatalog()">Consultar claves vigentes</button></div>
+ <ul>@for(r of catalogRows;track r.code){<li><code>{{r.code}}</code> · {{r.name}}</li>}</ul>
+ <form #draftForm="ngForm" (ngSubmit)="saveDraft(draftForm)"><fieldset [disabled]="busy"><legend>Revisión fiscal expresa</legend><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Perfil receptor (refina la búsqueda de perfiles arriba)</mat-label><select matNativeControl name="selectedClient" [(ngModel)]="selectedClient" (ngModelChange)="changed()" required><option value="">Seleccionar</option>@for(c of clients;track c.id){@if(c.active){<option [value]="c.id">{{c.fiscal.rfc}} · {{c.fiscal.name}}</option>}}</select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Forma de pago fiscal revisada</mat-label><select matNativeControl name="paymentForm" [(ngModel)]="paymentForm" (ngModelChange)="changed()" required><option value="">Seleccionar</option>@for(p of context?.catalogs?.c_FormaPago??[];track p.code){@if(p.code!=='99'){<option [value]="p.code">{{p.code}} · {{p.name}}</option>}}</select></mat-form-field></div>
+ <p>Alcance inicial: ingreso, MXN, PUE, operación nacional nominativa. Revisa el medio efectivo del pago; “tarjeta” comercial no distingue crédito de débito.</p>
+ @for(c of concepts;track c.saleItemId;let i=$index){
+ <article class="entry"><h4>{{sale.items[i].name}} · Cantidad {{sale.items[i].quantity}} · Total cobrado de línea {{sale.items[i].total}}</h4>
+ <div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Clave producto/servicio SAT</mat-label><input matInput [name]="'key_'+i" [(ngModel)]="c.productServiceKey" (ngModelChange)="changed()" maxlength="8" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Clave unidad SAT</mat-label><input matInput [name]="'unit_'+i" [(ngModel)]="c.unitKey" (ngModelChange)="changed()" maxlength="8" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Objeto de impuesto</mat-label><select matNativeControl [name]="'object_'+i" [(ngModel)]="c.taxObject" (ngModelChange)="changed()" required><option value="">Seleccionar</option><option value="01">01 · No objeto</option><option value="02">02 · Sí objeto, con desglose</option></select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Valor unitario fiscal antes de impuestos</mat-label><input matInput [name]="'value_'+i" [(ngModel)]="c.unitValue" (ngModelChange)="changed()" [pattern]="decimalPattern" maxlength="19" required></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Descuento fiscal de la línea</mat-label><input matInput [name]="'discount_'+i" [(ngModel)]="c.discount" (ngModelChange)="changed()" [pattern]="decimalPattern" maxlength="19" required></mat-form-field>
+ </div>
+ @for(t of c.taxes;track $index;let j=$index){<div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Dirección</mat-label><select matNativeControl [name]="'direction_'+i+'_'+j" [(ngModel)]="t.direction" (ngModelChange)="changed()"><option value="TRANSFER">Traslado</option><option value="WITHHOLDING">Retención</option></select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Impuesto</mat-label><select matNativeControl [name]="'tax_'+i+'_'+j" [(ngModel)]="t.tax" (ngModelChange)="changed()" required><option value="">Seleccionar</option><option value="001">001 · ISR</option><option value="002">002 · IVA</option><option value="003">003 · IEPS</option></select></mat-form-field>
+ <mat-form-field appearance="outline"><mat-label>Factor</mat-label><select matNativeControl [name]="'factor_'+i+'_'+j" [(ngModel)]="t.factor" (ngModelChange)="changed()"><option value="TASA">Tasa</option><option value="EXENTO">Exento (traslado IVA)</option></select></mat-form-field>
+ @if(t.factor==='TASA'){<mat-form-field appearance="outline"><mat-label>Tasa expresada como fracción</mat-label><input matInput [name]="'rate_'+i+'_'+j" [(ngModel)]="t.rate" (ngModelChange)="changed()" [pattern]="decimalPattern" maxlength="9" required></mat-form-field>}
+ <button mat-button type="button" (click)="removeTax(i,j)">Retirar impuesto {{j+1}}</button></div>}
+ <button mat-stroked-button type="button" (click)="addTax(i)">Agregar desglose fiscal explícito</button></article>}
+ <mat-form-field appearance="outline"><mat-label>Motivo de preparación</mat-label><input matInput name="draftReason" [(ngModel)]="draftReason" (ngModelChange)="changed()" maxlength="255" required></mat-form-field>
+ <label><input type="checkbox" name="reviewed" [(ngModel)]="reviewed" required> Revisé datos del receptor, uso, forma de pago, claves, bases e impuestos. La prueba local no certifica su corrección fiscal.</label>
+ </fieldset><button mat-flat-button [disabled]="busy||draftForm.invalid||!reviewed">Preparar borrador sin timbrar</button></form>}
+</mat-card-content></mat-card>}
+
+<mat-card appearance="outlined"><mat-card-content><h2>Comprobantes y solicitudes</h2><div class="actions">
+ <mat-form-field appearance="outline"><mat-label>Estado fiscal</mat-label><select matNativeControl [(ngModel)]="invoiceState" (ngModelChange)="filterInvoices()"><option value="">Todos</option>@for(s of states;track s){<option [value]="s">{{labels[s]}}</option>}</select></mat-form-field><button mat-button (click)="filterInvoices()">Actualizar listado</button></div>
+ <div class="patient-grid">@for(i of invoices;track i.id){<article class="patient"><h3>Solicitud #{{i.id}} · Venta {{i.saleId}}</h3><p>{{i.environment}} · {{labels[i.state]}}</p><p>{{i.uuid||'Sin UUID fiscal'}}</p><button mat-button [disabled]="busy" (click)="open(i.id)">Abrir solicitud {{i.id}}</button></article>}@empty{<p>Sin comprobantes para este filtro.</p>}</div>
+ <div class="actions"><button mat-button [disabled]="busy||invoicePage===0" (click)="invoicesBy(-1)">Anterior comprobantes</button><button mat-button [disabled]="busy||!moreInvoices" (click)="invoicesBy(1)">Siguiente comprobantes</button></div>
+</mat-card-content></mat-card>
+@if(detail;as d){
+<mat-card appearance="outlined" class="case"><mat-card-content><div class="heading"><h2>Solicitud fiscal #{{d.invoice.id}} · {{labels[d.invoice.state]}}</h2><button mat-stroked-button [disabled]="busy" (click)="reload()">Actualizar resultado y reiniciar captura</button></div>
+ <p>Ambiente {{d.invoice.environment}} · {{d.invoice.provider}} · Versión {{d.invoice.version}}</p>
+ @if(d.invoice.environment==='TEST'){<h3>SIN VALIDEZ FISCAL · NO ES CFDI TIMBRADO</h3>}
+ <p>UUID fiscal: {{d.invoice.uuid||'No asignado'}} · Clave interna de seguimiento (NO folio fiscal): {{d.invoice.requestKey}}</p>
+ <details><summary>Instantánea fiscal conservada</summary><pre>{{d.snapshot|json}}</pre></details>
+ @if(!hasActive()){
+ <form #commandForm="ngForm"><fieldset [disabled]="busy"><legend>Solicitudes explícitas</legend><mat-form-field appearance="outline"><mat-label>Motivo o referencia de la solicitud</mat-label><input matInput name="commandReason" [(ngModel)]="commandReason" (ngModelChange)="commandKey=uuid();cancelKey=uuid()" maxlength="255" required></mat-form-field>
+ <div class="actions">
+ @if(can('BILLING_STAMP')&&(d.invoice.state==='DRAFT'||d.invoice.state==='REJECTED')){<button mat-flat-button type="button" [disabled]="busy||commandForm.invalid||!context?.enabled" (click)="command('stamp',commandForm)">{{d.invoice.environment==='TEST'?'Enviar al proveedor de pruebas (NO timbra)':'Solicitar timbrado al PAC'}}</button>}
+ @if(can('BILLING_STAMP')&&d.invoice.state!=='DRAFT'&&d.invoice.state!=='VOID'){<button mat-stroked-button type="button" [disabled]="busy||commandForm.invalid||!context?.enabled" (click)="command('status',commandForm)">Solicitar consulta de estado al proveedor</button>}
+ @if(can('BILLING_WRITE')&&(d.invoice.state==='DRAFT'||d.invoice.state==='REJECTED')){<button mat-button type="button" [disabled]="busy||commandForm.invalid" (click)="command('void',commandForm)">Archivar borrador local sin cancelar un CFDI</button>}
+ </div>
+ @if(can('BILLING_CANCEL')&&(d.invoice.state==='TEST_VALIDATED'||d.invoice.state==='STAMPED')){
+ <h3>{{d.invoice.environment==='TEST'?'Cancelación de prueba':'Solicitud de cancelación fiscal'}}</h3><div class="grid">
+ <mat-form-field appearance="outline"><mat-label>Motivo SAT de cancelación</mat-label><select matNativeControl name="motive" [(ngModel)]="motive" (ngModelChange)="cancelKey=uuid()"><option value="">Seleccionar</option><option value="01">01 · Errores con relación</option><option value="02">02 · Errores sin relación</option><option value="03">03 · No se llevó a cabo la operación</option><option value="04">04 · Operación nominativa en factura global</option></select></mat-form-field>
+ @if(motive==='01'){<mat-form-field appearance="outline"><mat-label>UUID del CFDI sustituto, no clave interna</mat-label><input matInput name="replacementUuid" [(ngModel)]="replacementUuid" (ngModelChange)="cancelKey=uuid()" [pattern]="uuidPattern" maxlength="36"></mat-form-field>}
+ </div><button mat-stroked-button type="button" [disabled]="busy||commandForm.invalid||!motive||(motive==='01'&&!replacementUuid)||!context?.enabled" (click)="cancel(commandForm)">Registrar solicitud de cancelación</button>}
+ </fieldset></form>
+ }@else{<p role="status">Hay una solicitud pendiente o en proceso. Actualiza para consultar su resultado; no dupliques el envío.</p>}
+ <h3>Documentos protegidos</h3><ul>@for(file of d.documents;track file.id){<li>{{file.type}} · {{file.createdAt|date:'short'}} <button mat-button [disabled]="busy" (click)="download(file.id,file.type)">Descargar {{d.invoice.environment==='TEST'?'PRUEBA ':''}}{{file.type}}</button></li>}@empty{<li>Sin documentos generados por el proveedor.</li>}</ul>
+ <h3>Operaciones y errores</h3><ul>@for(o of d.operations;track o.id){<li>{{o.type}} · {{o.state}} · Código {{o.code||'Sin respuesta'}} · {{o.actor}} · {{o.createdAt|date:'short'}}</li>}</ul>
+ <h3>Auditoría</h3><ul>@for(e of d.events;track e.id){<li>{{e.type}} · {{e.code}} · {{e.actor||'Trabajador fiscal'}} · {{e.createdAt|date:'short'}}<details><summary>Datos del evento</summary><pre>{{e.data|json}}</pre></details></li>}</ul>
+</mat-card-content></mat-card>}

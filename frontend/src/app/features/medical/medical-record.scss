@@ -1,0 +1,11 @@
+:host { display: block; max-width: 72rem; margin: auto; overflow-wrap: anywhere; }
+.heading, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.heading { justify-content: space-between; margin-block-end: 1rem; }
+mat-card { margin-block-end: 1rem; }
+form { display: grid; gap: .5rem; max-width: 42rem; }
+dt { font-weight: 600; }
+dd { margin: 0 0 .75rem; }
+li { margin-block-end: 1rem; }
+.note { white-space: pre-wrap; }
+.error { color: var(--mat-sys-error); }
+input[type='file'] { display: block; max-width: 100%; }

@@ -1,0 +1,27 @@
+.heading, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.heading { justify-content: space-between; margin-bottom: 16px; }
+.heading p, small, .weekday { color: var(--vet-muted); }
+.panel, .error { margin-bottom: 16px; border-color: var(--vet-border); border-radius: var(--vet-radius); }
+mat-card-content:first-child:last-child { padding: 16px; }
+.actions { margin-block: 8px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 12px; margin-top: 12px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+button, a[mat-button] { min-height: 44px; }
+.error { padding: 12px; background: var(--vet-error-bg); color: var(--vet-error-ink); }
+.selected { background: var(--vet-info-bg); color: var(--vet-info-ink); }
+.calendar { display: grid; gap: 8px; }
+.calendar.week, .calendar.month { grid-template-columns: repeat(7,minmax(0,1fr)); }
+.calendar.month { grid-template-columns: repeat(7,minmax(44px,1fr)); overflow-x: auto; }
+.weekday { text-align: center; font-size: .8rem; }
+.day { min-width: 0; border: 1px solid var(--vet-border); border-radius: 8px; padding: 8px; }
+.day h3 { margin: 0 0 8px; font-size: .9rem; }
+.month .day { padding: 0; }
+.month .day button { padding-inline: 4px; width: 100%; min-width: 0; }
+.month .outside { background: var(--vet-canvas); }
+.appointment { display: grid; gap: 4px; text-align: left; width: 100%; margin-bottom: 8px; border-radius: 8px;
+  border: 1px solid var(--vet-border); background: var(--vet-canvas); color: var(--vet-ink); padding: 8px; cursor: pointer; }
+small { display: block; overflow-wrap: anywhere; }
+.history { list-style: none; margin: 8px 0 0; padding: 0; }
+.history li { padding-block: 8px; border-top: 1px solid var(--vet-border); }
+@media (max-width: 1050px) { .calendar.week { grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); } }
+@media (max-width: 480px) { .calendar.month { gap: 2px; } .month .day button { font-size: .75rem; } }

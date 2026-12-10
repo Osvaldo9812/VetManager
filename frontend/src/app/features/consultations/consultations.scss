@@ -1,0 +1,11 @@
+:host { display: block; max-width: 72rem; margin-inline: auto; overflow-wrap: anywhere; }
+mat-card { margin-block-end: 1rem; }
+mat-form-field { width: 100%; }
+fieldset { border: 0; margin: 0 0 1rem; padding: 0; min-inline-size: 0; }
+legend { font-weight: 600; margin-bottom: .75rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; align-items: baseline; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: baseline; margin-block: .75rem; }
+.actions mat-form-field { max-width: 25rem; }
+.note { white-space: pre-wrap; }
+.error { color: var(--mat-sys-error); }
+article { padding-block: .5rem; }

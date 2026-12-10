@@ -1,0 +1,57 @@
+<a mat-button [routerLink]="id ? ['/propietarios', id] : ['/propietarios']">Cancelar y volver</a>
+<header class="heading"><h1>{{ id ? 'Editar propietario' : 'Registrar propietario' }}</h1></header>
+@if (busy()) { <p role="status">Procesando…</p> }
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (ready()) {
+  <mat-card appearance="outlined" class="panel">
+    <mat-card-content>
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <h2>Identificación y contacto</h2>
+        <div class="fields">
+          <mat-form-field appearance="outline">
+            <mat-label>Nombre</mat-label><input matInput formControlName="firstName" required maxlength="120" />
+            <mat-error>Escribe un nombre de hasta 120 caracteres.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Apellidos</mat-label><input matInput formControlName="lastName" required maxlength="160" />
+            <mat-error>Escribe los apellidos de hasta 160 caracteres.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Teléfono</mat-label><input matInput type="tel" formControlName="phone" maxlength="40" />
+            <mat-error>Usa un teléfono de 7 a 15 dígitos.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Correo electrónico</mat-label><input matInput type="email" formControlName="email" maxlength="254" />
+            <mat-error>Escribe un correo electrónico válido.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Dirección</mat-label><textarea matInput formControlName="address" maxlength="255" rows="2"></textarea>
+            <mat-error>Usa hasta 255 caracteres.</mat-error>
+          </mat-form-field>
+        </div>
+        <h2>Contacto de emergencia</h2>
+        <p class="note">Opcional. Si lo registras, captura el nombre y el teléfono.</p>
+        <div class="fields">
+          <mat-form-field appearance="outline">
+            <mat-label>Nombre del contacto</mat-label><input matInput formControlName="emergencyName" maxlength="160" />
+            <mat-error>Usa hasta 160 caracteres.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Teléfono de emergencia</mat-label><input matInput type="tel" formControlName="emergencyPhone" maxlength="40" />
+            <mat-error>Usa un teléfono de 7 a 15 dígitos.</mat-error>
+          </mat-form-field>
+        </div>
+        @if (form.hasError('emergencyPair') && (form.controls.emergencyName.touched || form.controls.emergencyPhone.touched)) {
+          <p class="error" role="alert">Captura nombre y teléfono del contacto de emergencia juntos.</p>
+        }
+        <div class="actions">
+          @if (duplicate()) {
+            <button mat-flat-button type="button" [disabled]="busy()" (click)="submit(true)">Confirmar que son personas distintas</button>
+          } @else {
+            <button mat-flat-button type="submit" [disabled]="busy()">Guardar propietario</button>
+          }
+        </div>
+      </form>
+    </mat-card-content>
+  </mat-card>
+}

@@ -1,0 +1,15 @@
+# TEMPORARY HTTP-01 only: no application, database or TLS secrets are started.
+services:
+  proxy:
+    depends_on: !reset {}
+    secrets: !reset []
+    ports: !override
+      - "0.0.0.0:80:8080"
+    volumes: !override
+      - ${VET_ACME_BOOTSTRAP_CONFIG:?Set reviewed HTTP-only config}:/etc/nginx/nginx.conf:ro
+      - ${VET_ACME_DIR:?Set host ACME webroot}:/var/www/acme:ro
+    healthcheck:
+      test: [CMD, nginx, -t]
+      interval: 15s
+      timeout: 5s
+      retries: 3

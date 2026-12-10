@@ -1,0 +1,54 @@
+vet:
+  security:
+    api-per-minute: ${VET_API_REQUESTS_PER_MINUTE:1800}
+    session-per-minute: ${VET_SESSION_REQUESTS_PER_MINUTE:120}
+  fiscal:
+    provider: ${VET_FISCAL_PROVIDER:LOCAL_TEST}
+    worker-enabled: ${VET_FISCAL_WORKER_ENABLED:true}
+    poll-ms: ${VET_FISCAL_POLL_MS:3000}
+  sales:
+    currency: ${VET_SALES_CURRENCY:MXN}
+spring:
+  application:
+    name: vetmanager-backend
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  jpa:
+    show-sql: false
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    log-request-details: false
+server:
+  forward-headers-strategy: none
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.vetmanager: INFO
+    # JDBC/Hibernate constraint messages may contain personal identifiers or SQL values.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
+    org.hibernate.orm.jdbc.bind: "OFF"
+    org.springframework.jdbc.core: INFO
+---
+spring:
+  config:
+    activate:
+      on-profile: "!mysql"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration

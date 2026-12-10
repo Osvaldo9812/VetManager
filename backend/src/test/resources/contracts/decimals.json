@@ -1,0 +1,112 @@
+[
+  {
+    "kind": "amount",
+    "value": "0",
+    "valid": true
+  },
+  {
+    "kind": "amount",
+    "value": "0.01",
+    "valid": true
+  },
+  {
+    "kind": "amount",
+    "value": "999999999999.99",
+    "valid": true
+  },
+  {
+    "kind": "amount",
+    "value": "1000000000000",
+    "valid": false
+  },
+  {
+    "kind": "amount",
+    "value": "1.001",
+    "valid": false
+  },
+  {
+    "kind": "amount",
+    "value": "-1",
+    "valid": false
+  },
+  {
+    "kind": "positiveAmount",
+    "value": "0",
+    "valid": false
+  },
+  {
+    "kind": "positiveAmount",
+    "value": "0.00",
+    "valid": false
+  },
+  {
+    "kind": "positiveAmount",
+    "value": "0.01",
+    "valid": true
+  },
+  {
+    "kind": "positiveAmount",
+    "value": "1.001",
+    "valid": false
+  },
+  {
+    "kind": "positiveAmount",
+    "value": "-0.01",
+    "valid": false
+  },
+  {
+    "kind": "quantity",
+    "value": "0",
+    "valid": false
+  },
+  {
+    "kind": "quantity",
+    "value": "0.000001",
+    "valid": true
+  },
+  {
+    "kind": "quantity",
+    "value": "999999999999.999999",
+    "valid": true
+  },
+  {
+    "kind": "quantity",
+    "value": "0.0000001",
+    "valid": false
+  },
+  {
+    "kind": "quantity",
+    "value": "-1",
+    "valid": false
+  },
+  {
+    "kind": "quantity",
+    "value": "1000000000000",
+    "valid": false
+  },
+  {
+    "kind": "nonNegativeQuantity",
+    "value": "0",
+    "valid": true
+  },
+  {
+    "kind": "nonNegativeQuantity",
+    "value": "0.000000",
+    "valid": true
+  },
+  {
+    "kind": "nonNegativeQuantity",
+    "value": "1.234567",
+    "valid": true
+  },
+  {
+    "kind": "nonNegativeQuantity",
+    "value": "-1",
+    "valid": false
+  },
+  {
+    "kind": "nonNegativeQuantity",
+    "value": "1.0000001",
+    "valid": false
+  }
+]

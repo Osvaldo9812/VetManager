@@ -1,0 +1,29 @@
+# Especificación de pantallas
+
+Cada ficha define qué necesita ver la persona para actuar y cómo se conserva el contexto. Los identificadores corresponden a los [requisitos de Fase 1](../02-requerimientos-funcionales.md).
+
+| Pantalla | Composición y decisión de uso | Estado clave y adaptación |
+| --- | --- | --- |
+| Dashboard · RF-01 | Fecha en zona de clínica, citas por estado, refuerzos pendientes y stock bajo según rol. Cada cifra abre su detalle filtrado para explicar el total. | Distinguir cero de carga o error. En móvil, indicadores antes de agenda resumida. |
+| Propietarios · RF-02 | Buscar por nombre o teléfono. Ficha con contacto, mascotas vinculadas y edición administrativa. Mostrar coincidencias sin fusionar. | Ana y otra persona con el mismo número aparecen en filas distintas. En móvil, contacto antes de mascotas. |
+| Mascotas · RF-03 | Buscar por nombre y responsable. Ficha con ID, especie, nacimiento con grado de certeza y responsable vigente. Mostrar historial de vínculo en detalle autorizado. | Si hay dos Luna, mostrar ID y responsable en ambas. En móvil, identidad antes de acciones. |
+| Agenda · RF-04 | Fecha, profesional y vista diaria. Cada cita indica horario y estado. Formulario con paciente, motivo, profesional, inicio y fin. Seleccionar cita abre el detalle con acciones permitidas. | Estados Programada, Confirmada, Llegó, Atendida, Cancelada e Inasistencia. Reprogramar conserva la cita anterior si hay conflicto y permite elegir otra franja. En móvil, lista cronológica con filtro por profesional. |
+| Expediente · RF-05 | Identidad persistente y cronología filtrable. Fecha, autor y tipo visibles en cada evento. Detalle conserva versiones y referencias. | Mostrar historial vacío con acceso autorizado a «Abrir consulta». En móvil, identidad encima del historial. |
+| Consulta y diagnósticos · RF-06/07 | Identificar paciente, autor y cita si existe. Agrupar motivo, mediciones, hallazgos, evaluación y plan. Auxiliar registra mediciones en borrador; el veterinario valida y cierra. | Evaluación pendiente disponible. Al cerrar, confirmar paciente y efecto sobre cita vinculada. Consulta cerrada en lectura con «Añadir enmienda» y motivo. Secciones apiladas en móvil. |
+| Prevención · RF-08/09 | Registrar producto, fecha, responsable, lote de vacuna, origen y próximo refuerzo si corresponde. En desparasitación, presentar dosis y vía. | Si el origen es stock propio, mostrar disponibilidad y selección del lote aplicable. Ante rechazo por lote vencido, conservar el formulario y pedir un lote vigente. |
+| Recetas · RF-10 | Identidad, prescriptor y renglones con medicamento, dosis y unidad, vía, frecuencia y duración o instrucción equivalente. Vista de receta emitida con versiones. | En móvil, cada renglón se edita como bloque. Mostrar claramente qué versión está abierta. |
+| Farmacia e inventario · RF-14/15 | Lista de productos con stock utilizable y mínimo. Ficha con lotes, caducidad y movimientos. Formularios de entrada y ajuste con origen, cantidad y motivo cuando aplique. Dispensación desde la venta con las indicaciones pertinentes. | Mostrar bajo mínimo con etiqueta. Separar lotes vencidos del stock utilizable. En móvil, saldo y estado en la lista y trazabilidad en el detalle. |
+| Ventas · RF-17 | Captura de líneas de productos o servicios, cantidad, precio y total. Mostrar lote y receta cuando corresponda. Historial con importes originales y referencia de reversa. | Si el stock cambia o el turno se cierra, la venta queda pendiente y se explica cómo resolverlo. Reversa total con motivo y autorización de Dirección, reembolso registrado por Caja y devolución física cuando corresponda. |
+| Caja · RF-18 | Apertura con fondo inicial. Turno con cobros, efectivo esperado y otros métodos separados. Un método por venta, comprobante interno y arqueo con contado y diferencia. | Si hay diferencia, solicitar motivo antes de cerrar. Si se pierde la respuesta al cobrar, recuperar el intento antes de mostrar el comprobante. En móvil, presentar total y método inmediatamente antes de confirmar. |
+| Reportes · RF-20 | Citas por estado, cobros por turno y existencias por producto. Filtros de fecha y detalle conciliable según permiso. | Totales etiquetados con periodo y ámbito. En móvil, presentar totales antes del detalle. |
+| Usuarios · RF-21 | Lista de cuentas y estados, detalle con roles predefinidos y auditoría autorizada. Mostrar consecuencias de desactivar. | Informar si la cuenta es la última administración activa y bloquear su desactivación. En móvil, roles y estado visibles en cada fila. |
+| Configuración · RF-22 | Secciones de clínica, zona horaria y moneda, horarios, catálogo y mínimos. Campos agrupados según su impacto. | Confirmar cambios sensibles y mostrar sus efectos sobre la operación. En móvil, secciones apiladas o accesibles por selector. |
+
+## Recorridos para revisar
+
+1. Recepción busca a Ana, elige Luna entre homónimas y agenda con la Dra. Ruiz. Verificar que el conflicto de horario conserve la captura y que cancelar y reprogramar tengan etiquetas distintas.
+2. La veterinaria abre el expediente, registra una consulta y la cierra. Revisar que el identificador esté visible durante la edición y al confirmar. Una enmienda posterior debe permitir consultar el original.
+3. Farmacia prepara el producto con lote, caja confirma el pago y el sistema presenta el comprobante. Simular una respuesta perdida y revisar que la pantalla conduzca al mismo intento.
+4. Administración modifica un rol. Verificar que el destino retirado desaparezca y que un enlace directo sin permisos muestre una salida segura.
+
+**Revisión**. Validar los recorridos a 320, 768 y 1440 px durante la implementación, incluyendo foco, textos largos y estados de carga, vacío, error y permisos. Las revisiones de diseño pueden hacerse con los [wireframes](wireframes.md).

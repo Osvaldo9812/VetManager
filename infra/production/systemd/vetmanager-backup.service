@@ -1,0 +1,20 @@
+[Unit]
+Description=VetManager encrypted off-host logical backup (reviewed template)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/vetmanager/backup.env
+Environment=DOCKER_CONFIG=/etc/vetmanager/docker-auth
+ExecStart=/usr/local/sbin/vetmanager-backup
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/vetmanager-backup /var/lib/vetmanager /var/cache/vetmanager-restic /run/lock
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

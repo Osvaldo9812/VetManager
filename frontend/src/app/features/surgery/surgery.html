@@ -1,0 +1,230 @@
+<header><h1>Cirugías y procedimientos</h1><p>Programación, documentación y seguimiento quirúrgico</p></header>
+@if(error){<p class="error" role="alert">{{error}}</p>}
+<p aria-live="polite">{{busy?'Procesando…':notice}}</p>
+
+@if(canPlan()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Programar cirugía</h2>
+    <form #planForm="ngForm" (ngSubmit)="create(planForm)">
+      <fieldset [disabled]="busy"><legend>Paciente y procedimiento previsto</legend>
+        <mat-form-field appearance="outline"><mat-label>Paciente, consulta y responsable</mat-label>
+          <select matNativeControl name="consultationId" [(ngModel)]="plan.consultationId" required>
+            <option value="">Selecciona una consulta propia</option>
+            @for(visit of context?.consultations;track visit.id){<option [value]="visit.id">{{visit.patient}} · Consulta #{{visit.id}} · {{visit.veterinarian}}</option>}
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Procedimiento previsto</mat-label>
+          <input matInput name="procedure" [(ngModel)]="plan.procedure" maxlength="255" required>
+        </mat-form-field>
+        <div class="grid">
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Inicio programado, hora local</mat-label>
+            <input matInput type="datetime-local" step="0.001" name="startsAt" [(ngModel)]="plan.startsLocal" required>
+          </mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Duración prevista en minutos</mat-label>
+            <input matInput type="number" name="duration" [(ngModel)]="plan.duration" min="1" max="1440" required>
+          </mat-form-field>
+        </div>
+      </fieldset>
+      <button mat-flat-button [disabled]="busy||planForm.invalid">Programar procedimiento</button>
+    </form>
+  </mat-card-content></mat-card>
+}
+<mat-card appearance="outlined"><mat-card-content>
+  <h2>Programación e historial quirúrgico</h2>
+  <div class="actions">
+    <mat-form-field appearance="outline"><mat-label>Estado</mat-label>
+      <select matNativeControl [disabled]="busy" [(ngModel)]="state" (ngModelChange)="filter()">
+        <option value="">Todos</option><option value="SCHEDULED">Programadas</option><option value="IN_PROGRESS">En curso</option>
+        <option value="COMPLETED">Completadas</option><option value="CANCELLED">Canceladas</option>
+      </select>
+    </mat-form-field>
+    @if(pet){<a mat-button routerLink="/cirugias">Ver episodios autorizados</a>}
+  </div>
+  <div class="patient-grid">
+    @for(row of rows;track row.id){
+      <article class="patient"><h3>{{row.patient}}</h3><p>{{row.procedure}}</p>
+        <p>{{row.veterinarian}} · {{labels[row.state]}}</p>
+        <p>{{row.schedule.startsAt|date:'dd/MM/yyyy HH:mm'}} — {{row.schedule.endsAt|date:'HH:mm'}}</p>
+        <button mat-stroked-button type="button" [disabled]="busy" (click)="open(row.id)">Abrir cirugía #{{row.id}}</button>
+      </article>
+    }@empty{<p>Sin cirugías visibles para este filtro.</p>}
+  </div>
+  <div class="actions"><button mat-button type="button" [disabled]="busy||page===0" (click)="pageBy(-1)">Anterior</button>
+    <button mat-button type="button" [disabled]="busy||!more" (click)="pageBy(1)">Siguiente</button></div>
+</mat-card-content></mat-card>
+
+@if(detail;as selected){
+  <mat-card appearance="outlined" class="case"><mat-card-content>
+    <h2>{{selected.surgery.patient}} · {{selected.surgery.procedure}}</h2>
+    <p>{{selected.surgery.veterinarian}} · {{labels[selected.surgery.state]}}</p>
+    <p>Programada {{selected.surgery.schedule.startsAt|date:'dd/MM/yyyy HH:mm'}} — {{selected.surgery.schedule.endsAt|date:'HH:mm'}}</p>
+    @if(selected.surgery.startedAt){<p>Inicio real {{selected.surgery.startedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p>}
+    @if(selected.surgery.endedAt){<p>Finalización {{selected.surgery.endedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p>}
+    @if(selected.canManage&&(selected.surgery.state==='SCHEDULED'||selected.surgery.state==='IN_PROGRESS')){
+      <div class="actions">
+        @if(selected.surgery.state==='SCHEDULED'){
+          <button mat-flat-button type="button" [disabled]="busy" (click)="changeState('IN_PROGRESS')">Iniciar cirugía</button>
+        }@else{
+          <button mat-flat-button type="button" [disabled]="busy||!hasEvent('REPORT')" (click)="changeState('COMPLETED')">Completar cirugía</button>
+        }
+        <mat-form-field appearance="outline"><mat-label>Motivo de cancelación</mat-label><input matInput [(ngModel)]="stateReason" maxlength="255"></mat-form-field>
+        <button mat-stroked-button type="button" [disabled]="busy||!stateReason.trim()" (click)="changeState('CANCELLED')">Cancelar cirugía</button>
+      </div>
+    }
+    @if(selected.canManage&&selected.surgery.state==='SCHEDULED'){
+      <h3>Reprogramación</h3>
+      <form #scheduleForm="ngForm" (ngSubmit)="reschedule(scheduleForm)">
+        <div class="grid">
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Nuevo inicio local</mat-label><input matInput type="datetime-local" step="0.001" name="newStart" [(ngModel)]="schedule.startsLocal" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Duración en minutos</mat-label><input matInput type="number" name="newDuration" [(ngModel)]="schedule.duration" min="1" max="1440" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Motivo de reprogramación</mat-label><input matInput name="scheduleReason" [(ngModel)]="schedule.reason" maxlength="255" required></mat-form-field>
+        </div>
+        <button mat-stroked-button [disabled]="busy||scheduleForm.invalid">Registrar reprogramación</button>
+      </form>
+    }
+  </mat-card-content></mat-card>
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Equipo quirúrgico</h2>
+    <p>Responsable principal · {{selected.surgery.veterinarian}}</p>
+    @if(selected.canManage){
+      <form #teamForm="ngForm" (ngSubmit)="assign(teamForm)">
+        <div class="grid">
+          <mat-form-field appearance="outline"><mat-label>Integrante</mat-label><select matNativeControl name="teamUser" [(ngModel)]="team.userId" required>
+            <option value="">Selecciona un integrante clínico</option>
+            @for(staff of context?.staff;track staff.id){<option [value]="staff.id">{{staff.name}}</option>}
+          </select></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Función en el equipo</mat-label><input matInput name="teamRole" [(ngModel)]="team.role" maxlength="80" required></mat-form-field>
+        </div>
+        <button mat-stroked-button [disabled]="busy||teamForm.invalid">Asignar integrante</button>
+      </form>
+      <mat-form-field appearance="outline"><mat-label>Motivo para revocar una asignación</mat-label><input matInput [(ngModel)]="team.revokeReason" maxlength="255"></mat-form-field>
+    }
+    <ul>@for(member of selected.team;track member.id){
+      <li><strong>{{member.name}} · {{member.role}}</strong>
+        <p>Asignó {{member.assignedBy}} · {{member.assignedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p>
+        @if(member.revokedAt){<p>Revocó {{member.revokedBy}} · {{member.revokedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p>}
+        @else if(selected.canManage){<button mat-button type="button" [disabled]="busy||!team.revokeReason.trim()" (click)="revoke(member.id)">Revocar asignación</button>}
+      </li>
+    }@empty{<li>Sin integrantes adicionales.</li>}</ul>
+  </mat-card-content></mat-card>
+
+  @if(selected.canDocument&&selected.surgery.state==='SCHEDULED'){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Evaluación preoperatoria</h2>
+      <form #preopForm="ngForm" (ngSubmit)="savePreoperative(preopForm)">
+        <fieldset [disabled]="busy"><legend>Evaluación del profesional</legend>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local de evaluación</mat-label><input matInput type="datetime-local" step="0.001" name="preopTime" [(ngModel)]="preoperative.occurredLocal" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Hallazgos y valoración preoperatoria</mat-label><textarea matInput name="assessment" [(ngModel)]="preoperative.assessment" maxlength="4000" required></textarea></mat-form-field>
+          <label><input type="checkbox" name="cleared" [(ngModel)]="preoperative.cleared"> Evaluación favorable para iniciar según criterio profesional</label>
+          <mat-form-field appearance="outline"><mat-label>Motivo de actualización</mat-label><input matInput name="preopReason" [(ngModel)]="preoperative.reason" maxlength="255" [required]="hasEvent('PREOPERATIVE')"></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||preopForm.invalid">Registrar evaluación</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+  @if(selected.canDocument&&selected.surgery.state==='IN_PROGRESS'){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Registro anestésico</h2>
+      <form #anesthesiaForm="ngForm" (ngSubmit)="saveAnesthesia(anesthesiaForm)">
+        <fieldset [disabled]="busy"><legend>Anestesia y monitorización</legend>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local</mat-label><input matInput type="datetime-local" step="0.001" name="anesthesiaTime" [(ngModel)]="anesthesia.occurredLocal" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Protocolo, agentes, dosis y vías registrados</mat-label><textarea matInput name="protocol" [(ngModel)]="anesthesia.protocol" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Monitorización y eventos anestésicos</mat-label><textarea matInput name="anesthesiaMonitoring" [(ngModel)]="anesthesia.monitoring" maxlength="4000" required></textarea></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||anesthesiaForm.invalid">Registrar anestesia</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+  @if(selected.canDocument&&(selected.surgery.state==='IN_PROGRESS'||selected.surgery.state==='COMPLETED')){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Reporte quirúrgico</h2>
+      <form #reportForm="ngForm" (ngSubmit)="saveReport(reportForm)">
+        <fieldset [disabled]="busy"><legend>Procedimiento realizado</legend>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local del procedimiento</mat-label><input matInput type="datetime-local" step="0.001" name="reportTime" [(ngModel)]="report.occurredLocal" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Técnica y procedimiento realizados</mat-label><textarea matInput name="performed" [(ngModel)]="report.procedure" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Hallazgos</mat-label><textarea matInput name="findings" [(ngModel)]="report.findings" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Complicaciones o ausencia de ellas</mat-label><textarea matInput name="complications" [(ngModel)]="report.complications" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Resultado</mat-label><textarea matInput name="outcome" [(ngModel)]="report.outcome" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Motivo de corrección del reporte</mat-label><input matInput name="reportReason" [(ngModel)]="report.correctionReason" maxlength="255" [required]="hasEvent('REPORT')"></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||reportForm.invalid">Conservar reporte</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+  @if(selected.canCare){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Seguimiento posoperatorio</h2>
+      <form #postopForm="ngForm" (ngSubmit)="savePostoperative(postopForm)">
+        <fieldset [disabled]="busy"><legend>Recuperación y seguimiento</legend>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local</mat-label><input matInput type="datetime-local" step="0.001" name="postopTime" [(ngModel)]="postoperative.occurredLocal" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Evolución posoperatoria</mat-label><textarea matInput name="evolution" [(ngModel)]="postoperative.evolution" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Plan e indicaciones de seguimiento</mat-label><textarea matInput name="postopPlan" [(ngModel)]="postoperative.plan" maxlength="4000" required></textarea></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||postopForm.invalid">Registrar seguimiento posoperatorio</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Consentimientos y documentos</h2>
+    @if(selected.canAttach){
+      <form #documentForm="ngForm" (ngSubmit)="attach(documentForm)">
+        <mat-form-field appearance="outline"><mat-label>Tipo de documento</mat-label>
+          <select matNativeControl name="documentCategory" [(ngModel)]="upload.category">
+            <option value="ATTACHMENT">Documento clínico adjunto</option>
+            @if(selected.surgery.state==='SCHEDULED'){<option value="CONSENT">Consentimiento firmado</option>}
+          </select>
+        </mat-form-field>
+        @if(upload.category==='CONSENT'){
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Nombre de quien firma</mat-label><input matInput name="signedBy" [(ngModel)]="upload.signedBy" maxlength="160" required></mat-form-field>
+            <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local de firma</mat-label><input matInput type="datetime-local" step="0.001" name="signedAt" [(ngModel)]="upload.signedLocal" required></mat-form-field>
+          </div>
+        }
+        <label>PDF, PNG o JPEG de hasta 2 MiB <input type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="pick($event)"></label>
+        @if(file){<p>{{file.name}}</p>}
+        <button mat-stroked-button [disabled]="busy||!file||documentForm.invalid">Registrar documento protegido</button>
+      </form>
+    }
+    <h3>Consentimientos registrados</h3>
+    <ul>@for(document of selected.consents;track document.id){
+      <li><button mat-button type="button" [disabled]="busy" (click)="download(document.id,document.name)">{{document.name}}</button>
+        <p>Firmante {{document.signedBy}} · Firma {{document.signedAt|date:'dd/MM/yyyy HH:mm'}}</p>
+        <p>Registró {{document.actor}} · {{document.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p></li>
+    }@empty{<li>Sin consentimiento registrado.</li>}</ul>
+    <h3>Adjuntos clínicos</h3>
+    <ul>@for(document of selected.attachments;track document.id){
+      <li><button mat-button type="button" [disabled]="busy" (click)="download(document.id,document.name)">{{document.name}}</button>
+        <p>{{document.actor}} · {{document.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{document.size}} bytes</p></li>
+    }@empty{<li>Sin documentos adjuntos.</li>}</ul>
+  </mat-card-content></mat-card>
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Historia quirúrgica y trazabilidad</h2>
+    @for(event of selected.events;track event.id){
+      <article class="entry">
+        <h3>{{eventLabels[event.type]}}</h3>
+        <p>{{event.occurredAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{event.actor}}</p>
+        @if(event.data.procedure){<p class="note">{{event.data.procedure}}</p>}
+        @if(event.data.assessment){<p class="note">{{event.data.assessment}}</p><p>{{event.data.cleared?'Evaluación favorable':'Evaluación pendiente o desfavorable'}}</p>}
+        @if(event.data.protocol){<p class="note">{{event.data.protocol}}</p>}
+        @if(event.data.monitoring){<p class="note">{{event.data.monitoring}}</p>}
+        @if(event.data.findings){<p class="note">{{event.data.findings}}</p>}
+        @if(event.data.complications){<p class="note">{{event.data.complications}}</p>}
+        @if(event.data.outcome){<p class="note">{{event.data.outcome}}</p>}
+        @if(event.data.evolution){<p class="note">{{event.data.evolution}}</p>}
+        @if(event.data.plan){<p class="note">{{event.data.plan}}</p>}
+        @if(event.data.reason){<p class="note">Motivo {{event.data.reason}}</p>}
+        @if(event.data.correctionReason){<p class="note">Corrección {{event.data.correctionReason}}</p>}
+        @if(event.data.to;as state){<p>Estado registrado {{labels[state]}}</p>}
+        @if(event.data.role){<p>Función {{event.data.role}} · Integrante #{{event.data.userId}}</p>}
+        @if(event.data.memberId){<p>Asignación revocada #{{event.data.memberId}}</p>}
+        @if(event.data.name){<p>Documento {{event.data.name}}</p>}
+        @if(event.data.before){<p>Horario anterior {{event.data.before.startsAt|date:'dd/MM/yyyy HH:mm'}} — {{event.data.before.endsAt|date:'HH:mm'}}</p>}
+        @if(event.data.after){<p>Nuevo horario {{event.data.after.startsAt|date:'dd/MM/yyyy HH:mm'}} — {{event.data.after.endsAt|date:'HH:mm'}}</p>}
+        <small>Registrado {{event.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</small>
+      </article>
+    }@empty{<p>Sin anotaciones registradas.</p>}
+  </mat-card-content></mat-card>
+}

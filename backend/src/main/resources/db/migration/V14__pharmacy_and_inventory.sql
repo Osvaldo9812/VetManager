@@ -1,0 +1,68 @@
+CREATE TABLE producto_categoria (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,nombre VARCHAR(120) NOT NULL UNIQUE,
+ creado_por BIGINT UNSIGNED NOT NULL,FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE producto_presentacion (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,nombre VARCHAR(120) NOT NULL,unidad VARCHAR(80) NOT NULL,
+ unidades_envase DECIMAL(18,6) NOT NULL CHECK(unidades_envase>0),creado_por BIGINT UNSIGNED NOT NULL,
+ UNIQUE KEY uq_presentacion(nombre,unidad,unidades_envase),FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE proveedor (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,nombre VARCHAR(160) NOT NULL UNIQUE,
+ telefono VARCHAR(16) NULL,correo VARCHAR(254) NULL,direccion VARCHAR(500) NULL,activo BOOLEAN NOT NULL DEFAULT TRUE,
+ version BIGINT NOT NULL DEFAULT 0,creado_por BIGINT UNSIGNED NOT NULL,actualizado_por BIGINT UNSIGNED NOT NULL,
+ creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ actualizado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+ FOREIGN KEY(creado_por) REFERENCES usuario(id),FOREIGN KEY(actualizado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE producto ADD COLUMN categoria_id BIGINT UNSIGNED NULL,ADD COLUMN presentacion_id BIGINT UNSIGNED NULL,
+ ADD COLUMN version BIGINT NOT NULL DEFAULT 0,
+ ADD FOREIGN KEY(categoria_id) REFERENCES producto_categoria(id),
+ ADD FOREIGN KEY(presentacion_id) REFERENCES producto_presentacion(id);
+
+CREATE TABLE existencia (
+ lote_id BIGINT UNSIGNED PRIMARY KEY,cantidad DECIMAL(18,6) NOT NULL DEFAULT 0 CHECK(cantidad>=0),
+ version BIGINT NOT NULL DEFAULT 0,FOREIGN KEY(lote_id) REFERENCES lote(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO existencia(lote_id,cantidad) SELECT id,0 FROM lote WHERE tipo IN ('PROPIO','SIN_LOTE');
+
+CREATE TABLE inventario_operacion (
+ id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ tipo VARCHAR(20) NOT NULL,huella CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE movimiento_stock (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,operacion_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ producto_id BIGINT UNSIGNED NOT NULL,lote_id BIGINT UNSIGNED NOT NULL,
+ tipo VARCHAR(20) NOT NULL CHECK(tipo IN ('ENTRY','SALE','CONSUMPTION','DISPOSAL','ADJUSTMENT','CLINICAL')),
+ delta DECIMAL(18,6) NOT NULL CHECK(delta<>0),antes DECIMAL(18,6) NOT NULL CHECK(antes>=0),
+ despues DECIMAL(18,6) NOT NULL CHECK(despues>=0),motivo VARCHAR(255) NOT NULL,
+ producto_nombre VARCHAR(255) NOT NULL,sku VARCHAR(80) NOT NULL,unidad VARCHAR(80) NOT NULL,
+ proveedor_id BIGINT UNSIGNED NULL,proveedor_nombre VARCHAR(160) NULL,aplicacion_id BIGINT UNSIGNED NULL UNIQUE,
+ creado_por BIGINT UNSIGNED NOT NULL,creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ KEY ix_movimiento_historial(producto_id,creado_en,id),KEY ix_movimiento_lote(lote_id,id),
+ FOREIGN KEY(operacion_id) REFERENCES inventario_operacion(id),
+ FOREIGN KEY(producto_id) REFERENCES producto(id),FOREIGN KEY(lote_id,producto_id) REFERENCES lote(id,producto_id),
+ FOREIGN KEY(proveedor_id) REFERENCES proveedor(id),FOREIGN KEY(aplicacion_id) REFERENCES aplicacion(id),
+ FOREIGN KEY(creado_por) REFERENCES usuario(id),
+ CHECK(despues=antes+delta),
+ CHECK((tipo='ENTRY' AND delta>0) OR (tipo IN ('SALE','CONSUMPTION','DISPOSAL','CLINICAL') AND delta<0) OR tipo='ADJUSTMENT'),
+ CHECK((tipo='CLINICAL')=(aplicacion_id IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE inventario_catalogo_evento (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,entidad VARCHAR(30) NOT NULL,entidad_id BIGINT UNSIGNED NOT NULL,
+ antes JSON NULL,despues JSON NOT NULL,motivo VARCHAR(255) NOT NULL,creado_por BIGINT UNSIGNED NOT NULL,
+ creado_en DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),KEY ix_catalogo_evento(entidad,entidad_id,id),
+ FOREIGN KEY(creado_por) REFERENCES usuario(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permiso(codigo) VALUES ('INVENTORY_READ'),('INVENTORY_CATALOG'),('INVENTORY_MOVE'),('INVENTORY_ADJUST'),('INVENTORY_EXPORT')
+ON DUPLICATE KEY UPDATE codigo=permiso.codigo;
+INSERT INTO rol_permiso(rol_id,permiso_id)
+SELECT r.id,p.id FROM rol r CROSS JOIN permiso p
+WHERE ((r.codigo IN ('ADMIN','PHARMACIST') AND p.codigo IN ('INVENTORY_READ','INVENTORY_CATALOG','INVENTORY_MOVE','INVENTORY_ADJUST','INVENTORY_EXPORT'))
+ OR (r.codigo='VETERINARIAN' AND p.codigo='INVENTORY_READ'))
+AND NOT EXISTS(SELECT 1 FROM rol_permiso rp WHERE rp.rol_id=r.id AND rp.permiso_id=p.id);

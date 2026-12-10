@@ -1,0 +1,4 @@
+.portrait { display: block; width: min(100%, 320px); max-height: 320px; object-fit: contain; margin-block: 12px; border-radius: 12px; }
+.file { display: grid; gap: 8px; margin-block: 12px; }
+.file input { max-width: 100%; }
+.multiline { white-space: pre-wrap; }

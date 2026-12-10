@@ -1,0 +1,244 @@
+<header><h1>Hospitalización</h1><p>Ingresos, cuidados y evolución de pacientes internados</p></header>
+@if(error){<p class="error" role="alert">{{error}}</p>}
+<p aria-live="polite">{{busy?'Procesando…':notice}}</p>
+
+@if(context;as data){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Disponibilidad de jaulas</h2>
+    <p>{{freeKennels().length}} jaulas disponibles</p>
+    <div class="kennel-grid">
+      @for(kennel of data.kennels;track kennel.id){
+        <article class="kennel" [class.occupied]="kennel.occupied">
+          <h3>{{kennel.code}}</h3><p>{{kennel.description}}</p>
+          <strong>{{kennel.occupied?'Ocupada':kennel.active?'Disponible':'Fuera de servicio'}}</strong>
+          @if(canConfigure()){
+            <button mat-button type="button" [disabled]="busy||kennel.occupied"
+              (click)="kennelStatus(kennel.id,!kennel.active)">{{kennel.active?'Poner fuera de servicio':'Habilitar'}}</button>
+          }
+        </article>
+      }@empty{<p>Sin jaulas registradas.</p>}
+    </div>
+  </mat-card-content></mat-card>
+
+  @if(canManage()){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Ingreso hospitalario</h2>
+      <form #admissionForm="ngForm" (ngSubmit)="admit(admissionForm)">
+        <fieldset [disabled]="busy"><legend>Paciente y alojamiento</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Consulta, paciente y veterinario</mat-label>
+              <select matNativeControl name="admissionVisit" [(ngModel)]="admission.consultationId" required>
+                <option value="">Selecciona una consulta propia</option>
+                @for(visit of data.consultations;track visit.id){<option [value]="visit.id">#{{visit.id}} · {{visit.patient}} · {{visit.veterinarian}}</option>}
+              </select>
+            </mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Jaula disponible</mat-label>
+              <select matNativeControl name="admissionKennel" [(ngModel)]="admission.kennelId" required>
+                <option value="">Selecciona una jaula</option>
+                @for(kennel of freeKennels();track kennel.id){<option [value]="kennel.id">{{kennel.code}} · {{kennel.description}}</option>}
+              </select>
+            </mat-form-field>
+          </div>
+          <mat-form-field appearance="outline"><mat-label>Motivo de ingreso</mat-label>
+            <textarea matInput name="admissionReason" [(ngModel)]="admission.reason" maxlength="4000" required></textarea>
+          </mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||admissionForm.invalid">Registrar ingreso</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+}
+@if(canRead()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Panel de pacientes e historial</h2>
+    <div class="actions">
+      <mat-form-field appearance="outline"><mat-label>Estado del internamiento</mat-label>
+        <select matNativeControl [disabled]="busy" [(ngModel)]="state" (ngModelChange)="filter()">
+          <option value="ACTIVE">Pacientes internados</option><option value="DISCHARGED">Altas registradas</option><option value="ALL">Todos los internamientos</option>
+        </select>
+      </mat-form-field>
+      @if(pet){<a mat-button routerLink="/hospitalizacion">Ver mis pacientes autorizados</a>}
+    </div>
+    <div class="patient-grid">
+      @for(row of rows;track row.id){
+        <article class="patient">
+          <h3>{{row.patient}}</h3><p>{{row.veterinarian}}</p>
+          <p>{{row.dischargedAt?'Alta registrada':('Internado · '+row.kennel)}}</p>
+          <p>Ingreso {{row.admittedAt|date:'dd/MM/yyyy HH:mm'}}</p>
+          <button mat-stroked-button type="button" [disabled]="busy" (click)="open(row.id)">Abrir hospitalización #{{row.id}}</button>
+        </article>
+      }@empty{<p>No hay pacientes visibles para este filtro.</p>}
+    </div>
+    <div class="actions">
+      <button mat-button type="button" [disabled]="page===0||busy" (click)="pageBy(-1)">Anterior</button>
+      <button mat-button type="button" [disabled]="!more||busy" (click)="pageBy(1)">Siguiente</button>
+    </div>
+  </mat-card-content></mat-card>
+}
+@if(detail;as selected){
+  <mat-card appearance="outlined" class="case"><mat-card-content>
+    <div class="heading"><div><h2>{{selected.patient.patient}} · Internamiento #{{selected.patient.id}}</h2>
+      <p>{{selected.patient.veterinarian}} · {{selected.patient.dischargedAt?'Alta registrada':'Paciente internado'}}</p>
+      <p>Ingreso {{selected.patient.admittedAt|date:'dd/MM/yyyy HH:mm:ss'}}</p></div>
+      <a mat-button [routerLink]="['/mascotas',selected.patient.petId]">Ficha del paciente</a>
+    </div>
+    <p class="note">{{selected.patient.reason}}</p>
+    @if(selected.canManage){
+      <h3>Cambiar de jaula</h3>
+      <div class="actions">
+        <mat-form-field appearance="outline"><mat-label>Nueva jaula</mat-label>
+          <select matNativeControl [(ngModel)]="transferKennel" [disabled]="busy">
+            <option value="">Selecciona una jaula libre</option>
+            @for(kennel of freeKennels();track kennel.id){<option [value]="kennel.id">{{kennel.code}}</option>}
+          </select>
+        </mat-form-field>
+        <button mat-stroked-button type="button" [disabled]="busy||!transferKennel" (click)="transfer()">Registrar cambio de jaula</button>
+      </div>
+    }
+    <h3>Estancias y asignaciones</h3>
+    <ul>@for(stay of selected.stays;track stay.id){
+      <li><strong>{{stay.kennel}}</strong> · {{stay.startedAt|date:'dd/MM/yyyy HH:mm:ss'}} —
+        {{stay.endedAt?(stay.endedAt|date:'dd/MM/yyyy HH:mm:ss'):'Actual'}} · {{stay.actor}}</li>
+    }</ul>
+  </mat-card-content></mat-card>
+
+  @if(selected.canCare){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Signos vitales y evolución médica</h2>
+      <form #monitorForm="ngForm" (ngSubmit)="monitor(monitorForm)">
+        <fieldset [disabled]="busy"><legend>Nuevo seguimiento</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local</mat-label>
+              <input matInput type="datetime-local" step="0.001" name="monitorTime" [(ngModel)]="monitoring.occurredLocal" required>
+            </mat-form-field>
+            @for(vital of vitalFields;track vital.key){
+              <mat-form-field appearance="outline"><mat-label>{{vital.label}}</mat-label>
+                <input matInput type="number" [name]="'monitor_'+vital.key" [(ngModel)]="monitoring[vital.key]" [min]="vital.min" [max]="vital.max" [step]="vital.step">
+              </mat-form-field>
+            }
+          </div>
+          <mat-form-field appearance="outline"><mat-label>Evolución y observaciones</mat-label>
+            <textarea matInput name="monitorNotes" [(ngModel)]="monitoring.notes" maxlength="4000" required></textarea>
+          </mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||monitorForm.invalid">Registrar seguimiento</button>
+      </form>
+    </mat-card-content></mat-card>
+
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Alimentación</h2>
+      <form #feedForm="ngForm" (ngSubmit)="feed(feedForm)">
+        <fieldset [disabled]="busy"><legend>Registro de alimentación</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local</mat-label>
+              <input matInput type="datetime-local" step="0.001" name="feedingTime" [(ngModel)]="feeding.occurredLocal" required>
+            </mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Alimento ofrecido</mat-label><input matInput name="food" [(ngModel)]="feeding.food" maxlength="255" required></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Cantidad consumida</mat-label>
+              <input matInput inputmode="decimal" name="amount" [(ngModel)]="feeding.amount" pattern="[0-9]{1,12}(\.[0-9]{1,6})?" maxlength="19" required>
+            </mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Unidad</mat-label><input matInput name="foodUnit" [(ngModel)]="feeding.unit" maxlength="80" required></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Tolerancia y aceptación</mat-label><input matInput name="tolerance" [(ngModel)]="feeding.tolerance" maxlength="255" required></mat-form-field>
+          </div>
+          <mat-form-field appearance="outline"><mat-label>Observaciones de alimentación</mat-label><textarea matInput name="feedingNotes" [(ngModel)]="feeding.notes" maxlength="4000"></textarea></mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||feedForm.invalid">Registrar alimentación</button>
+      </form>
+    </mat-card-content></mat-card>
+
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Administración de medicamentos</h2>
+      <form #medForm="ngForm" (ngSubmit)="medicate(medForm)">
+        <fieldset [disabled]="busy"><legend>Administración según receta vigente</legend>
+          <div class="grid">
+            <mat-form-field appearance="outline"><mat-label>Indicación de receta</mat-label>
+              <select matNativeControl name="prescriptionItem" [(ngModel)]="medication.prescriptionItemId" required>
+                <option value="">Selecciona una indicación de esta consulta</option>
+                @for(order of selected.orders;track order.id){<option [value]="order.id">{{order.medicine}} · Versión {{order.version}}</option>}
+              </select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha y hora local</mat-label>
+              <input matInput type="datetime-local" step="0.001" name="medicationTime" [(ngModel)]="medication.occurredLocal" required>
+            </mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Dosis administrada</mat-label>
+              <input matInput inputmode="decimal" name="dose" [(ngModel)]="medication.dose" pattern="[0-9]{1,12}(\.[0-9]{1,6})?" maxlength="19" required>
+            </mat-form-field>
+          </div>
+          @if(selectedOrder();as order){
+            <p>Indicación prescrita {{order.dose}} {{order.unit}} · {{order.route}} · {{order.frequency}} · {{order.duration}}</p>
+          }
+          <mat-form-field appearance="outline"><mat-label>Observaciones y explicación de diferencias</mat-label>
+            <textarea matInput name="medicationNotes" [(ngModel)]="medication.notes" maxlength="4000"></textarea>
+          </mat-form-field>
+        </fieldset>
+        <button mat-flat-button [disabled]="busy||medForm.invalid">Registrar administración</button>
+      </form>
+    </mat-card-content></mat-card>
+  }
+
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Seguimiento del internamiento</h2>
+    <h3>Evolución y signos vitales</h3>
+    @for(entry of selected.monitoring;track entry.id){
+      <article class="entry"><strong>{{entry.occurredAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{entry.actor}}</strong>
+        <p>Peso {{entry.weight??'Sin medición'}} kg · Temperatura {{entry.temperature??'Sin medición'}} °C</p>
+        <p>FC {{entry.heartRate??'Sin medición'}} lpm · FR {{entry.respiratoryRate??'Sin medición'}} rpm</p>
+        <p class="note">{{entry.notes}}</p><small>Registro {{entry.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</small></article>
+    }@empty{<p>Sin seguimientos registrados.</p>}
+    <h3>Alimentación registrada</h3>
+    @for(entry of selected.feeding;track entry.id){
+      <article class="entry"><strong>{{entry.occurredAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{entry.actor}}</strong>
+        <p>{{entry.food}} · {{entry.amount}} {{entry.unit}} · {{entry.tolerance}}</p>
+        <p class="note">{{entry.notes}}</p><small>Registro {{entry.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</small></article>
+    }@empty{<p>Sin registros de alimentación.</p>}
+    <h3>Medicamentos administrados</h3>
+    @for(entry of selected.medication;track entry.id){
+      <article class="entry"><strong>{{entry.occurredAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{entry.actor}}</strong>
+        <p>{{entry.medicine}} · {{entry.dose}} {{entry.unit}} · {{entry.route}}</p>
+        <p class="note">{{entry.notes}}</p><small>Registro {{entry.recordedAt|date:'dd/MM/yyyy HH:mm:ss'}}</small></article>
+    }@empty{<p>Sin administraciones registradas.</p>}
+  </mat-card-content></mat-card>
+
+  @if(selected.canManage){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Alta hospitalaria</h2>
+      <form #dischargeForm="ngForm" (ngSubmit)="dischargePatient(dischargeForm)">
+        <fieldset [disabled]="busy"><legend>Resumen e indicaciones de alta</legend>
+          <mat-form-field appearance="outline"><mat-label>Condición de salida</mat-label><input matInput name="condition" [(ngModel)]="discharge.condition" maxlength="160" required></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Resumen clínico</mat-label><textarea matInput name="dischargeSummary" [(ngModel)]="discharge.summary" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Indicaciones al responsable</mat-label><textarea matInput name="dischargeInstructions" [(ngModel)]="discharge.instructions" maxlength="4000" required></textarea></mat-form-field>
+          <mat-form-field appearance="outline" floatLabel="always"><mat-label>Fecha de seguimiento (opcional)</mat-label>
+            <input matInput type="date" name="followUpDate" [(ngModel)]="discharge.followUpDate" [min]="context?.today">
+          </mat-form-field>
+        </fieldset>
+        @if(!confirmingDischarge){
+          <button mat-stroked-button type="button" [disabled]="busy||dischargeForm.invalid" (click)="confirmingDischarge=true">Revisar alta</button>
+        }@else{
+          <p>El alta cerrará el internamiento y liberará la jaula actual.</p>
+          <div class="actions"><button mat-flat-button [disabled]="busy||dischargeForm.invalid">Confirmar alta hospitalaria</button>
+            <button mat-button type="button" [disabled]="busy" (click)="confirmingDischarge=false">Volver a revisar</button></div>
+        }
+      </form>
+    </mat-card-content></mat-card>
+  }
+  @if(selected.discharge;as record){
+    <mat-card appearance="outlined"><mat-card-content>
+      <h2>Alta registrada</h2>
+      <p>{{record.dischargedAt|date:'dd/MM/yyyy HH:mm:ss'}} · {{record.veterinarian}} · {{record.actor}}</p>
+      <p><strong>{{record.condition}}</strong></p><p class="note">{{record.summary}}</p><p class="note">{{record.instructions}}</p>
+      @if(record.followUpDate){<p>Seguimiento indicado {{record.followUpDate}}</p>}
+    </mat-card-content></mat-card>
+  }
+}
+@if(canConfigure()){
+  <mat-card appearance="outlined"><mat-card-content>
+    <h2>Registrar jaula</h2>
+    <form #kennelForm="ngForm" (ngSubmit)="createKennel(kennelForm)">
+      <div class="grid">
+        <mat-form-field appearance="outline"><mat-label>Código de jaula</mat-label><input matInput name="kennelCode" [(ngModel)]="newKennel.code" maxlength="80" required></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Descripción y capacidad física</mat-label><input matInput name="kennelDescription" [(ngModel)]="newKennel.description" maxlength="255" required></mat-form-field>
+      </div>
+      <button mat-flat-button [disabled]="busy||kennelForm.invalid">Crear jaula</button>
+    </form>
+  </mat-card-content></mat-card>
+}

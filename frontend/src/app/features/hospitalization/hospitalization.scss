@@ -1,0 +1,15 @@
+:host{display:block;max-width:75rem;margin-inline:auto;overflow-wrap:anywhere}
+mat-card{margin-block-end:1rem}
+mat-form-field{width:100%}
+fieldset{padding:0;margin:0;border:0;min-inline-size:0}
+legend{font-weight:600;margin-bottom:.75rem}
+.grid,.kennel-grid,.patient-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+.kennel,.patient{border:1px solid var(--mat-sys-outline-variant);border-radius:.75rem;padding:1rem}
+.kennel.occupied{border-inline-start:4px solid var(--mat-sys-tertiary)}
+.heading,.actions{display:flex;flex-wrap:wrap;align-items:baseline;gap:1rem}
+.heading{justify-content:space-between}
+.actions mat-form-field{max-width:25rem}
+.case{border-top:4px solid var(--mat-sys-primary)}
+.entry{border-block-start:1px solid var(--mat-sys-outline-variant);padding-block:1rem}
+.note{white-space:pre-wrap}
+.error{color:var(--mat-sys-error)}
